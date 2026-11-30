@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>倪海厦skill · 经方中医AI</title>
-<meta name="description" content="将经方大师倪海厦的完整中医思维体系注入 AI Agent。六经辨证、经方选药、849个临床医案——一个命令激活两千年中医智慧。">
+<meta name="description" content="将经方大师倪海厦的完整中医思维体系注入 AI Agent。六经辨证、经方选药、1,257 个临床医案——一个命令激活两千年中医智慧。">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -175,15 +175,15 @@ a:hover{color:var(--white)}
     Claude Code · OpenClaw · SkillHub
   </div>
   <h1>两千年中医智慧<br><span class="highlight">一个命令激活</span></h1>
-  <p class="subtitle">将经方大师倪海厦的完整中医思维体系注入 AI Agent。<br>六经辨证、经方选药、849 个临床医案——像倪师一样思考。</p>
+  <p class="subtitle">将经方大师倪海厦的完整中医思维体系注入 AI Agent。<br>六经辨证、经方选药、1,257 个临床医案——像倪师一样思考。</p>
   <div class="hero-cta">
     <a href="#install" class="btn btn-primary">立即安装</a>
     <a href="https://github.com/jangviktor-web/nihaixia" class="btn btn-ghost">GitHub</a>
   </div>
   <div class="counters">
     <div class="counter"><span class="num" data-target="2452">0</span><span class="label">页原始讲义</span></div>
-    <div class="counter"><span class="num" data-target="849">0</span><span class="label">个临床医案</span></div>
-    <div class="counter"><span class="num" data-target="345">0</span><span class="label">种本草药物</span></div>
+    <div class="counter"><span class="num" data-target="1257">0</span><span class="label">个临床医案</span></div>
+    <div class="counter"><span class="num" data-target="374">0</span><span class="label">种本草药物</span></div>
     <div class="counter"><span class="num" data-target="129">0</span><span class="label">条伤寒论</span></div>
   </div>
 </section>
@@ -267,14 +267,14 @@ a:hover{color:var(--white)}
       <div class="feat-card">
         <span class="feat-icon">💊</span>
         <h4>药物性味</h4>
-        <p>神农本草经 345 种药物的性味归经、炮制方法、临床禁忌。</p>
-        <span class="feat-tag">345种</span>
+        <p>神农本草经 374 种药物的性味归经、炮制方法、临床禁忌。</p>
+        <span class="feat-tag">374 种</span>
       </div>
       <div class="feat-card">
         <span class="feat-icon">🏥</span>
         <h4>临床医案</h4>
-        <p>849 个倪海厦亲自诊治的医案，按癌症/心血管/代谢病等 6 类分类。</p>
-        <span class="feat-tag">849例</span>
+        <p>1,257 个倪海厦亲自诊治的医案，按癌症/心血管/代谢病等 6 类分类。</p>
+        <span class="feat-tag">1,257 例</span>
       </div>
       <div class="feat-card">
         <span class="feat-icon">🪡</span>
@@ -306,6 +306,12 @@ a:hover{color:var(--white)}
         <p>7 大重病专题 + 7 堂弟子课，血癌/乳癌/脑瘤等深度治疗方案。</p>
         <span class="feat-tag">14课</span>
       </div>
+      <div class="feat-card">
+        <span class="feat-icon">🔎</span>
+        <h4>可考据性</h4>
+        <p>条文号统一宋本编号，回答带〔讲稿·条号〕溯源标记，拿任何一本宋本都能逐条核对。</p>
+        <span class="feat-tag">v2.3.3</span>
+      </div>
     </div>
   </div>
 </section>
@@ -328,8 +334,8 @@ a:hover{color:var(--white)}
       <div class="know-item"><span class="k-num">129</span><h4>伤寒论</h4><p>全六经条文</p></div>
       <div class="know-item"><span class="k-num">23</span><h4>金匮要略</h4><p>杂病辨证</p></div>
       <div class="know-item"><span class="k-num">71</span><h4>黄帝内经</h4><p>基础理论</p></div>
-      <div class="know-item"><span class="k-num">345</span><h4>神农本草经</h4><p>药物性味</p></div>
-      <div class="know-item"><span class="k-num">849</span><h4>医案集</h4><p>真实临床</p></div>
+      <div class="know-item"><span class="k-num">374</span><h4>神农本草经</h4><p>药物性味</p></div>
+      <div class="know-item"><span class="k-num">1,257</span><h4>医案集</h4><p>真实临床</p></div>
       <div class="know-item"><span class="k-num">245</span><h4>分类医案</h4><p>按病分类</p></div>
       <div class="know-item"><span class="k-num">7</span><h4>梁冬对话</h4><p>现代话题</p></div>
       <div class="know-item"><span class="k-num">14</span><h4>闭门课</h4><p>重病专题</p></div>
@@ -346,26 +352,29 @@ a:hover{color:var(--white)}
     <div class="install-grid">
       <div class="install-card">
         <h4>ClawHub <span class="badge">推荐</span></h4>
-        <pre>openclaw skills install @jangviktor-web/nihaixia </pre>
+        <pre>npm install -g clawhub && clawhub login
+clawhub install nihaixia</pre>
       </div>
       <div class="install-card">
         <h4>SkillHub（腾讯云）</h4>
-        <pre>请根据 https://skillhub.cn/install/skillhub.md，安装 @user_ff4d9420/nihaixia-pro。 </pre>
+        <pre>curl -fsSL https://skillhub.cn/install/install.sh \
+  | bash -s -- --no-skills
+skillhub install nihaixia-pro</pre>
       </div>
       <div class="install-card">
         <h4>OpenClaw</h4>
-        <pre>npx skills add https://clawhub.ai/jangviktor-web/skills/nihaixia </pre>
+        <pre>npm install -g openclaw
+openclaw skills install nihaixia</pre>
       </div>
       <div class="install-card">
         <h4>OpenClawMP</h4>
-        <pre>openclaw skills install @jangviktor-web/nihaixia</pre>
+        <pre>npm install -g openclawmp
+openclawmp install skill/c03b361cb99d4b4ebc6cd17f361741ba</pre>
       </div>
       <div class="install-card">
         <h4>手动安装</h4>
         <pre>git clone https://github.com/jangviktor-web/nihaixia.git
-cp -r nihaixia/ ~/.claude/skills/nihaixia/
-把github“https://github.com/jangviktor-web/nihaixia”项目安装到本地skill
-</pre>
+cp -r nihaixia/ ~/.claude/skills/nihaixia/</pre>
       </div>
       <div class="install-card">
         <h4>手机端 IMA APP</h4>
@@ -396,7 +405,7 @@ cp -r nihaixia/ ~/.claude/skills/nihaixia/
         </div>
       </div>
       <div class="app-mock">
-        <span class="phone-icon">📱</span>
+        <img src="logo.jpg" width="96" height="96" alt="汉唐中医 · 安卓诊断 APP 图标" style="display:block;margin:0 auto 16px;border-radius:22px;box-shadow:0 6px 20px rgba(0,0,0,.12)">
         <div class="mock-title">AI Skill + Android APP</div>
         <div class="mock-desc">桌面端用 Skill 激活 AI Agent<br>移动端用 APP 独立诊断<br>同一套知识体系，两种使用方式</div>
       </div>
@@ -408,7 +417,7 @@ cp -r nihaixia/ ~/.claude/skills/nihaixia/
 <footer class="footer">
   <div class="footer-links">
     <a href="https://github.com/jangviktor-web/nihaixia">GitHub</a>
-    <a href="https://clawhub.ai/jangviktor-web/skills/nihaixia">ClawHub</a>
+    <a href="https://clawhub.ai/skills/nihaixia">ClawHub</a>
     <a href="https://skillhub.cloud.tencent.com/skills/nihaixia-pro">SkillHub</a>
     <a href="https://github.com/jangviktor-web/nihaixia-app">Android APP</a>
     <a href="https://github.com/jangviktor-web/nihaixia/blob/main/LICENSE">MulanPSL-2.0</a>
@@ -419,8 +428,8 @@ cp -r nihaixia/ ~/.claude/skills/nihaixia/
 
 <!-- Star History -->
 <section style="padding:40px 20px;text-align:center;background:var(--bg)">
-  <a href="https://repostars.dev/?repos=jangviktor-web%2Fnihaixia&theme=grape" target="_blank">
-    <img src="https://repostars.dev/api/embed?repo=jangviktor-web%2Fnihaixia&theme=grape" alt="RepoStars" style="max-width:100%;height:auto;opacity:.85">
+  <a href="https://star-history.com/#jangviktor-web/nihaixia&Date">
+    <img src="https://api.star-history.com/svg?repos=jangviktor-web/nihaixia&type=Date" alt="Star History Chart" style="max-width:100%;height:auto;opacity:.85">
   </a>
 </section>
 

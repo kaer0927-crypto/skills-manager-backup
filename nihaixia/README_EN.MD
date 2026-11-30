@@ -6,16 +6,16 @@
 
 **Injecting Master Ni Haixia's complete TCM (Traditional Chinese Medicine) reasoning system into an AI Agent**
 
-`129 articles of Shang Han Lun` · `23 chapters of Jin Gui` · `71 chapters of Huang Di Nei Jing` · `345 herbs of Materia Medica` · `849 medical cases` · `2,452 pages of lecture notes` · `3.5M characters distilled`
+`129 articles of Shang Han Lun + Taiyang/Yangming supplement` · `23 chapters of Jin Gui` · `72 chapters of Huang Di Nei Jing` · `374 herbs of Materia Medica` · `1,257 structured cases + 243 narrative cases` · `2,452 pages of lecture notes` · `3.5M characters distilled`
 
 [![GitHub Stars](https://img.shields.io/github/stars/jangviktor-web/nihaixia?style=for-the-badge&color=yellow&label=Stars)](https://github.com/jangviktor-web/nihaixia/stargazers)
-[![Version](https://img.shields.io/badge/version-v2.1.0-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
+[![Version](https://img.shields.io/badge/version-v2.3.3-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
 [![TCM Mind Distiller](https://img.shields.io/badge/TCM_Mind_Distiller-v4.4.0-red?style=for-the-badge)](https://github.com/jangviktor-web/tcm-distiller)
 [![License](https://img.shields.io/badge/license-MulanPSL--2.0-green?style=for-the-badge)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-Ready-orange?style=for-the-badge&logo=anthropic&logoColor=white)]()
 [![Platforms](https://img.shields.io/badge/platforms-5-purple?style=for-the-badge)](#installation)
 
-**🌐 [中文](https://github.com/jangviktor-web/nihaixia/blob/main/README.md) | [English](https://github.com/jangviktor-web/nihaixia/blob/main/README_EN.MD)**
+**🌐 [中文](https://github.com/jangviktor-web/nihaixia/blob/main/README.md) | [English](https://github.com/jangviktor-web/nihaixia/blob/main/README_EN.MD) | [日本語](https://github.com/jangviktor-web/nihaixia/blob/main/README_JA.md) | [한국어](https://github.com/jangviktor-web/nihaixia/blob/main/README_KO.md)**
 
 </div>
 
@@ -115,10 +115,10 @@ Download: https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/archive
 | Six-Meridian Differentiation | ✅ | Taiyang/Yangming/Shaoyang/Taiyin/Shaoyin/Jueyin, transmission rules + optimal resolution times |
 | **Six-Meridian Diagnostic Formulas** | ✅ | **8 diagnostic formulas + rapid-diagnosis flowchart + pulse/tongue quick-reference + seven-step thinking model (added in v2.1.0)** |
 | Classical Formula Selection | ✅ | 129 articles of Shang Han Lun + 23 chapters of Jin Gui, including composition/dosage/decoction method/contraindications |
-| Herb Properties | ✅ | 345 herbs from Shen Nong's Materia Medica, three-grade classification + five flavors and meridian tropism + processing essentials |
-| Clinical Cases | ✅ | 849 of Master Ni's real cases, categorized into 6 groups: cancer / cardiovascular / metabolic disease, etc. |
+| Herb Properties | ✅ | 374 herbs from Shen Nong's Materia Medica, three-grade classification + five flavors and meridian tropism + processing essentials |
+| Clinical Cases | ✅ | 1,257 structured cases + 243 categorized narrative cases, grouped into cancer / cardiovascular / metabolic disease and 6 categories |
 | Acupuncture Points | ✅ | Twelve meridians + Jing-Rong-Yu-Jing-He (Well-Spring-Transport-Channel-Sea) + key Ren and Du points + stroke first aid |
-| Huang Di Nei Jing | ✅ | 71 chapters fully distilled, the core of TCM basic theory |
+| Huang Di Nei Jing | ✅ | 72 chapters fully distilled, the core of TCM basic theory |
 | Tian Ji Destiny Studies | ✅ | Zi Wei Dou Shu (Purple Star Astrology) + I Ching Sixty-Four Hexagrams + Yang House Feng Shui |
 | Liang Dong Dialogue | ✅ | Full distillation of the 7 episodes from 2009, views on modern topics |
 | 3rd Forum on Supporting Yang Speech | ✅ | Supporting-Yang theory / yin-deficiency → yang-deficiency → yin-excess transmission chain / major clinical cases of lupus, leukemia, brain tumors / categorized use of raw aconite and raw sulfur |
@@ -126,6 +126,8 @@ Download: https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/archive
 | Stanford University Speech + Disciples' Experience | ✅ | Treating from the common cold all the way to cancer / three steps to enter classical formulas / records of disciples Li Zong'en and Yang Zhen / summary of inspection diagnosis + ten questions for diagnosis / common tender points / special formulas for gallstones and kidney stones |
 | Closed-Door Lectures | ✅ | 7 major critical-illness topics + 7 disciples' lessons, covering leukemia / breast cancer / brain tumors, etc. |
 | Oral Expression | ✅ | Module for Ni Haixia's spoken style, making replies "sound like" Master Ni |
+| **Verifiability** | ✅ | **Article numbers unified to the Song edition (checkable against any Song-edition copy) + source discipline (later-era concepts may not be attributed to Shang Han Lun) + citation audit (auto-flags formulas with no retrieved basis) + 14/14 provenance-trap tests (new in v2.3.3)** |
+| **Reproducible Retriever** | ✅ | `scripts/nishi_retrieve.py`, pure stdlib, deterministic; `--selftest` plus three regression suites (holdout 13/13, differential 42/42, provenance 14/14) |
 
 ---
 
@@ -172,19 +174,36 @@ Taiyin (spleen cold) → Shaoyin (heart-kidney yang deficiency) → Jueyin (yin-
 
 ## Demonstration
 
+### v2.3.3 · Verifiability
+
+<div align="center">
+
+**Same question, two answers: can the article number be checked against the Song edition?**
+<img width="900" alt="v2.3.3 verifiability comparison" src="docs/images/v233_verifiability_en.webp" />
+
+**Provenance markers: every citation lands somewhere**
+<img width="900" alt="Provenance marker close-up" src="docs/images/v233_provenance_chain_en.webp" />
+
+**Retriever regression: all four suites green**
+<img width="880" alt="Retriever regression dashboard" src="docs/images/v233_regression_dashboard_en.webp" />
+
+</div>
+
+### Classic differentiation
+
 <div align="center">
 
 **Basic Application of Six-Meridian Differentiation**
 
-<img width="729" alt="1" src="https://github.com/user-attachments/assets/5d874838-9339-40cd-ae47-70c153c9c57a" />
+<img width="900" alt="Six-meridian differentiation: from symptoms to formula" src="docs/images/demo_six_meridian_en.webp" />
 
 **Six-Meridian Transmission Rules**
 
-<img width="729"  alt="2" src="https://github.com/user-attachments/assets/79c5c8fc-2894-4ecf-8988-42fa0dd354d6" />
+<img width="900" alt="Six-meridian transmission: where it goes after sweating" src="docs/images/demo_transmission_en.webp" />
 
 **Daily Health Preservation and Dietary Contraindications**
 
-<img width="729" alt="3" src="https://github.com/user-attachments/assets/70a37746-0d15-4839-aab4-f5fe0e37b8f6" />
+<img width="900" alt="Dietary contraindication: why not milk" src="docs/images/demo_diet_en.webp" />
 
 </div>
 
@@ -194,16 +213,21 @@ Taiyin (spleen cold) → Shaoyin (heart-kidney yang deficiency) → Jueyin (yin-
 
 <div align="center">
 
+<img src="logo.jpg" width="120" alt="Han Tang TCM Android App">
+
 ### [Han Tang Chinese Medicine · Android Diagnostic App](https://github.com/jangviktor-web/nihaixia-app)
 
-Same knowledge base, a standalone Android app. Works offline, completely free.
+**The whole classical-formula knowledge base in your pocket — fully offline, completely free, no ads, no in-app purchases**
 
-[![Download APK](https://img.shields.io/badge/download-APK-green?style=for-the-badge&logo=android)](https://github.com/jangviktor-web/nihaixia-app/releases/latest)
-[![GitHub](https://img.shields.io/badge/GitHub-Repo-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia-app)
+This is the native Android build of the same knowledge base. With no network at all you can still look up formulas, differentiate patterns and select points; the data comes from the same source as the Ni Haixia skill, but the interaction was rebuilt for touch — a guided consultation asks through the chief complaints step by step, maps them to the six meridians, and lands on formula, dosage, decoction method and contraindications. Made for looking things up at the clinic, in a pharmacy or at home, and for beginners who want a reference they can always ask.
 
 | Six-Meridian Diagnosis | 271-Formula Quick Reference | 345-Herb Quick Reference | Midnight-Noon Ebb-Flow Point Selection |
 |:---:|:---:|:---:|:---:|
 | Intelligent Consultation Guidance | Search + Six-Meridian Filter | Flavor/Meridian Classification | 361-Point Time Calculation |
+| Acupuncture: 257 formulas + 31 penetrating needling | Zi Wei Dou Shu / 64 Hexagrams / Ming Gua | Fully offline | Completely free |
+
+[![Download APK](https://img.shields.io/badge/download-APK-green?style=for-the-badge&logo=android)](https://github.com/jangviktor-web/nihaixia-app/releases/latest)
+[![GitHub](https://img.shields.io/badge/GitHub-Repo-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia-app)
 
 </div>
 
@@ -213,7 +237,7 @@ Same knowledge base, a standalone Android app. Works offline, completely free.
 
 The thinking operating system of Master Li Ke (1930–2013) for acute and critical illnesses. 395 medical cases, 170+ formulas, 92 symptom-routing rules, 25 false-syndrome identifications.
 
-Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (849 cases), while Li Ke focuses on acute/critical real-world combat (aconite up to 750g max).
+Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (1,257 cases), while Li Ke focuses on acute/critical real-world combat (aconite up to 750g max).
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repo-blue?style=flat-square&logo=github)](https://github.com/jangviktor-web/likeskill)
 [![ClawHub](https://img.shields.io/badge/ClawHub-install%20like-green?style=flat-square)](https://clawhub.ai/jangviktor-web/skills/like)
@@ -232,7 +256,7 @@ Distilling Hu Xishu's (1898–1984) clinical classical-formula thinking, the Six
 
 Hu Xishu is hailed as "the foremost transmitter of the classical formulas." His insight that "the Six Meridians arise from the Eight Principles" is the clearest interpretation of the Shang Han Lun differentiation system, directly influencing contemporary classical-formula masters such as Feng Shilun.
 
-Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (849 cases), while Hu Xishu is the foremost transmitter of the classical formulas and offers the clearest interpretation of the Shang Han Lun differentiation system.
+Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (1,257 cases), while Hu Xishu is the foremost transmitter of the classical formulas and offers the clearest interpretation of the Shang Han Lun differentiation system.
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repo-blue?style=flat-square&logo=github)](https://github.com/jangviktor-web/huxishu)
 [![ClawHub](https://img.shields.io/badge/ClawHub-install%20huxishu-green?style=flat-square)](https://clawhub.ai/jangviktor-web/skills/huxishu)
@@ -250,7 +274,7 @@ Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (849 cases
 | **Core Treatment** | Expel the pathogen outward | Preserve body fluids |
 | **Sweating Method** | Sweat when appropriate | Sweating forbidden in warm disease |
 | **Formulas** | Few herbs, focused power (Ma Huang / Fu Zi / Wu Tou) | Many herbs, broad coverage (Yin Qiao / Bai Hu / Fu Mai) |
-| **Cases** | 849 cases, full scope | 359 cases, warm disease + miscellaneous |
+| **Cases** | 1,257 cases, full scope | 359 cases, warm disease + miscellaneous |
 
 **Complementary relationship**: Ni Haixia fixes the faucet (warms yang, transforms dampness, treats the root); Wu Jutong clears the standing water (clears dampness, protects fluids, treats the branch) — one vertical, one horizontal. Use Wu in the acute phase, Ni in the remission phase; together they reveal the full picture of external-contraction disease in TCM.
 
@@ -259,6 +283,50 @@ Complements the Ni Haixia skill: Ni Haixia covers full-scope teaching (849 cases
 
 </div>
 
+
+
+### All skills from the same distillery
+
+Every role pack below comes from one pipeline, [`TCM Mind Distiller`](https://github.com/jangviktor-web/tcm-distiller). **Choose by diagnostic coordinate system, not by name** — six meridians, wei-qi-ying-xue, triple burner and qi-ascending-descending are four different ways to locate a pattern.
+
+| Project | Domain · Coordinate system | Core | Canon size | Entry |
+|:---|:---|:---|:---|:---|
+| **Ni Haixia** (this repo) | Classical formulas · six meridians | Six meridians + eight principles + 314-formula dosage audit + Ni's voice restored | 1,257 cases · 3.5M chars · 2,452 pages | [GitHub](https://github.com/jangviktor-web/nihaixia) · [SkillHub](https://skillhub.cn/skills/user_ff4d9420/nihaixia-pro) |
+| [Hu Xishu](https://github.com/jangviktor-web/huxishu) | Classical formulas · six meridians from eight principles | "Six meridians arise from the eight principles" — the clearest reading of the Shang Han Lun system, formula-pattern correspondence | 380k-character lecture transcripts | [SkillHub](https://skillhub.cn/skills/user_ff4d9420/huxisu) |
+| [Huang Yuanyu](https://github.com/jangviktor-web/huangyuanyu) | Qi ascending-descending school | Six qi host-guest; Peng Ziyi's circular motion | 11 medical books · 3.5 MB · 38,266 lines | [SkillHub](https://skillhub.cn/skills/user_ff4d9420/huangyuanyu) |
+| [Li Ke](https://github.com/jangviktor-web/likeskill) | Supporting yang · critical illness | Po-ge Jiu-xin Tang, aconite 30–750 g; 25 false-pattern recognitions | 395 cases · 170+ formulas · 92 symptom routes | [GitHub](https://github.com/jangviktor-web/likeskill) |
+| [Ye Tianshi](https://github.com/jangviktor-web/ye-tianshi-skill) | Warm disease · wei-qi-ying-xue | Four-level depth + stomach-yin support + yang-transformed internal wind + chronic disease entering the luo + eight extraordinary vessels | 4 original works · 10,338 lines · 215 cases · 158 disease-name mappings | [GitHub](https://github.com/jangviktor-web/ye-tianshi-skill) |
+| [Wu Jutong](https://github.com/jangviktor-web/wujutong) | Warm disease · triple burner | Triple-burner division + fluid preservation; self-described as "a wing to the Shang Han Lun" | 4 works · 359 cases · 45 patterns | [SkillHub](https://skillhub.cn/skills/user_ff4d9420/wujutong) |
+| [Li Bai](https://github.com/jangviktor-web/libai-skill) | Literature · six-step composition | Qi → image → form → hyperbole → closure → exhaustion; every quoted poem grep-verifiable, pastiche always marked | 25 volumes · 1,010 poems · 58 appreciations | [GitHub](https://github.com/jangviktor-web/libai-skill) |
+| [Zeng Shiqiang](https://github.com/jangviktor-web/zeng-shiqiang) | Management · I Ching | Self-cultivation · settling others · flexibility · holding the classic · adaptability · reasonableness · harmony | Chinese-style management + I Ching + Dao De Jing | [SkillHub](https://skillhub.cn/skills/user_ff4d9420/zengshiqiang) |
+| [Han Tang TCM · Android app](https://github.com/jangviktor-web/nihaixia-app) | Android app | Offline edition of the same knowledge base, free; guided consultation + six-meridian filter | Formulas · herbs · points · acupuncture prescriptions | [Download APK](https://github.com/jangviktor-web/nihaixia-app/releases/latest) |
+
+### Choosing among the three exterior-syndrome schools
+
+Warm disease in the acute phase, classical formulas in the recovery phase — **one vertical, one horizontal; only together do they give the full picture**. Ni Haixia fixes the leaking pipe (warm yang, drain dampness, treat the root); Ye and Wu mop up the standing water (clear dampness, protect fluids, treat the branch).
+
+| Dimension | Classical school (Ni / Hu) | Ye Tianshi (wei-qi-ying-xue) | Wu Jutong (triple burner) |
+|:---|:---|:---|:---|
+| Coordinate system | Six meridians · depth | Wei-qi-ying-xue · depth (four stages) | Triple burner · location (upper/middle/lower) |
+| Core strategy | Drive the pathogen out | Transmit heat outward · preserve fluids | Separate and disperse the three burners · preserve fluids |
+| Sweating | Sweat when indicated | Warm disease avoids sweating; use light pungent-cool | Sweating contraindicated in warm disease; avoid elevating |
+| Formula style | Few herbs, strong action (ephedra / aconite / wild aconite) | Light and sweet-cold — **Yin Qiao San and Sang Ju Yin are Wu's, not Ye's** | Complete formula sets (Yin Qiao San / Baihu / Fumai) |
+| Case volume | 1,257 cases, all specialties | 215 cases | 359 cases · 45 patterns |
+
+### The pipeline itself
+
+[`TCM Mind Distiller`](https://github.com/jangviktor-web/tcm-distiller) does not pile up raw material; it distils books, lecture transcripts and case records into skills an AI can actually call, reproducing a real practitioner's reasoning. Verified cases:
+
+| Person | School | Outcome |
+|:---|:---|:---|
+| Hu Xishu | Classical | 380k-character transcripts → complete skill (first validation case) |
+| Huang Yuanyu | Qi ascending-descending | 11 books, 3.5 MB / 38,266 lines → V3 deep optimisation |
+| Wu Jutong | Warm disease | 4 works → V3.5 end-to-end + 359 cases + GitHub release |
+| Ni Haixia | Classical | 314-formula dosage audit + voice restoration + v2.3.3 source discipline |
+| Ye Tianshi | Warm disease | 4 originals → 7-segment role rules + 158 disease mappings + two blind reviews (4.27 → 4.49) |
+| Li Bai | Literature, 14 dimensions | Method transfer across domains: corrupted-corpus repair + 1,010 canonical poems + 58 appreciations |
+
+[![TCM Mind Distiller](https://img.shields.io/badge/TCM_Mind_Distiller-V4.6.0-red?style=flat-square)](https://github.com/jangviktor-web/tcm-distiller)
 
 ## Data Sources
 
@@ -294,7 +362,7 @@ nihaixia/
 ├── modules/                    # 14 knowledge modules
 │   ├── 01_shanghan_sun.md      # Shang Han Lun Taiyang disease chapter (articles 1–129, line-by-line commentary)
 │   ├── 02_shanghan_other.md    # Shang Han Lun Yangming / Shaoyang / Taiyin / Shaoyin / Jueyin
-│   ├── 03_yian.md              # Case collection (849 cases)
+│   ├── 03_yian.md              # Case collection (1,257 cases)
 │   ├── 04_jingui.md            # Jin Gui Yao Lue, 23 chapters fully commented
 │   ├── 05_huangdi_neijing.md   # Huang Di Nei Jing 72 chapters + Shang Gu Tian Zhen Lun
 │   ├── 06_liangdong.md         # Full Liang Dong dialogue
@@ -332,6 +400,20 @@ nihaixia/
 
 ## Changelog
 
+#### v2.3.3 (2026-11-27) — Source discipline and verifiability: every article number is checkable
+
+Core upgrade: turned "can the user verify this answer line by line?" into a hard constraint. Added source discipline, provenance markers and Q&A discipline; gave the retriever a negation/positional-term exemption; added a citation-audit function and provenance-trap tests.
+
+- **Source discipline**: article numbers may only come from the retrieved `title` (Song edition); if the lecture covers only "heavy sweating, great thirst, large pulse", write only those three — never back the Shang Han Lun claim with the Wen Bing Tiao Bian "four great signs"; formula-library summaries are not Master Ni's words
+- **Provenance markers**: inline `〔傷寒論講稿·九六〕`, `〔金匮要略講稿·呕而发热〕`, `case #N` — every citation traceable
+- **Unified numbering**: index `title` prefix = Song-edition number, used in all user-facing output; `modules/`'s "article N" is a lecture-order number (offset from the Song edition) and is for internal lookup only
+- **Retriever**: negation terms (no thirst / no sweat / no aversion to cold) and positional terms (left side / abdomen / morning) enter the priority tier and bypass the free-ratio filter — holdout 12/13 → **13/13**
+- **Citation audit**: `unverified_formulas()` flags formulas in the answer with no retrieved basis; flags only, never blocks
+- **Provenance-trap tests**: `test_source_discipline.py` checks sentence by sentence whether later-era concepts are attributed to the Shang Han Lun; negation and rhetorical-question exemptions included; 14/14 passing
+- **Dosage verification**: retrieval snippets are truncated at 520 chars, so formula dosages must be re-checked character by character against the original formula line in `modules/`
+- **Validation**: `--selftest` pass, holdout 13/13, differential 42/42, provenance 14/14; three rounds of independent agent verification passed progressively
+
+---
 
 #### v2.3.0 (2026-08-15) — Full dosology correction + expression restoration + classical-formula card system + rigor-first differentiation
 
