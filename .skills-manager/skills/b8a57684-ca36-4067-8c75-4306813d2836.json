@@ -4,7 +4,9 @@
   "path": "gongshi",
   "path_key": "gongshi",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "工时自动化录入"
+  ],
   "source": {
     "type": "local",
     "ref": null,

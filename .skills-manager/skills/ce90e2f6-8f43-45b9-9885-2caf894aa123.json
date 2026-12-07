@@ -4,7 +4,9 @@
   "path": "ribao",
   "path_key": "ribao",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "易迅通日报"
+  ],
   "source": {
     "type": "local",
     "ref": null,
