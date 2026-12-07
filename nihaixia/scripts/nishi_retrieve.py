@@ -21,6 +21,17 @@ import re
 import sys
 from pathlib import Path
 
+# 中文 Windows 终端默认 GBK，而索引含扩展区生僻字（如宋本二九条的「㕮咀」），
+# 直接 print 会抛 UnicodeEncodeError 整条链路崩掉。这里保留终端原编码，
+# 只把无法表示的字符降级为「?」——不崩、不改变调用方解码方式。
+# 需要完整字形时设 PYTHONIOENCODING=utf-8。
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(errors="replace")
+        except Exception:
+            pass
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 
@@ -65,6 +76,36 @@ MAX_PENETRATION_HITS = 3
 MAX_EAR_HITS = 3
 MAX_ACU_STRUCT_BLOCK = 600
 
+# 本草结构化旁路：最多 3 味；白名单字段，不进回答主上下文。
+MAX_HERB_HITS = 3
+MAX_HERB_STRUCT_BLOCK = 600
+HERB_EXCLUDE = {"鸢尾", "鬼臼", "翳螉"}
+HERB_INTENT_TERMS = ("本草", "神农本草", "药性", "性味", "归经", "禁忌",
+                     "用量", "剂量", "这味药", "一味药", "是什么药", "什么药",
+                     "药材", "中药",
+                     # 口语意图（2026-12-01）：仍与「药名命中」构成双条件，
+                     # 单独出现不会触块。刻意不收「怎么吃／吃多少」，避免与方剂服法冲突。
+                     "功效", "有什么用", "有啥用", "能治什么", "治什么病",
+                     "管什么", "副作用", "能不能吃", "能吃吗", "可以吃吗",
+                     "有毒吗", "适合什么人")
+
+# 重症讲义观点旁路：最多 3 条；只给病机线索/方证名，不生成个体化方案/剂量/疗程。
+MAX_CRITICAL_HITS = 3
+MAX_CRITICAL_BLOCK = 600
+CRITICAL_INTENT_TERMS = ("倪师怎么讲", "讲稿", "讲义", "闭门课", "重症",
+                         "病机", "思路", "方证", "怎么看", "怎么讲",
+                         # 口语意图（2026-12-01）：仍与「病名/关键词命中」构成双条件。
+                         # 刻意不收「怎么治／如何治」——脑瘤条目关键词含「厥阴」，
+                         # 会把「厥阴病怎么治」误拉进重症块。
+                         "能治吗", "治得好吗", "有救吗", "有希望吗",
+                         "怎么办", "怎么处理", "什么观点")
+
+# 结构化旁路的显式意图：没有这些词就不出耳穴/处方/透针块。
+EAR_INTENT_TERMS = ("耳穴", "耳针", "耳压", "耳穴图", "耳廓")
+ACU_RX_INTENT_TERMS = ("针灸", "取穴", "配穴", "针刺", "下针", "扎针", "透针", "穴方",
+                       "扎哪", "扎什么穴")
+PENETRATION_INTENT_TERMS = ("透针", "透穴", "透刺")
+
 # 标题锚点：只匹配 skill 自带 classic_index 中的金匮条目，不依赖 App 文件路径。
 SONGBEN_CROSSBOOK = {
     391: "吐利发汗，脉平，小烦者",
@@ -85,8 +126,10 @@ ACU_KEYWORDS = {
 }
 
 EMERGENCY_KEYWORDS = {
-    "胸口剧痛", "胸痛", "大汗淋漓", "心梗", "中风", "昏迷", "大出血",
+    "胸口剧痛", "胸痛", "大汗淋漓", "心梗", "昏迷", "大出血",
     "呼吸困难", "窒息", "抽搐", "高热不退", "剧烈腹痛", "休克",
+    # 「中风」不在此表：单凭病名无法区分急性期与后遗症期，
+    # 急性/后遗症由 SKILL.md 急症红线（按症状+突发判定）处理，避免两处判断打架。
 }
 
 COUNT_WORDS = {
@@ -200,6 +243,9 @@ SYMPTOM_ALIAS = {
     "早醒": ["虚烦不得眠"],
     "醒了就睡不着": ["虚烦不得眠"],
     "醒来就睡不着": ["虚烦不得眠"],
+    "睡不着": ["不得眠"],
+    "心里烦": ["虚烦不得眠"],
+    "长期失眠": ["虚劳虚烦不得眠"],
     # 口语「一阵冷一阵热」= 往来寒热；不映射则滑窗切出的「冷一阵热」把
     # 一〇四条挡在 8 条之外（实测）。
     "一阵冷一阵热": ["往来寒热"],
@@ -217,6 +263,12 @@ SYMPTOM_ALIAS = {
     "喉咙干": ["咽干"], "嗓子干": ["咽干"], "喉干": ["咽干"],
     "眼花": ["目眩"], "头晕眼花": ["目眩"],
     "耳鸣": ["耳鸣"], "耳朵响": ["耳鸣"],
+    # 颈项：只收“发紧/僵硬”这类指向项背的精确短语；不映射泛词“脖子”。
+    "脖子后面发紧": ["项背强几几"],
+    "脖子发紧": ["项背强几几"],
+    "后颈发紧": ["项背强几几"],
+    "脖子后面僵硬": ["项背强几几"],
+    "整个后背僵硬": ["项背强几几"],
     # 长痘/痤疮：库里只有「面皰」3 条且全在本草里（唯一一个零条文类命中的目标词），
     # 映射过去会把辨证提问的首条带到本草条目（实测「手脚冰冷但脸上长痘」首条变
     # 「上经·榆皮」）。按门禁第 4 条撤掉，登记为「无好目标词」。
@@ -235,6 +287,7 @@ SYMPTOM_ALIAS = {
     # 二便
     "便秘": ["不大便", "大便难"], "便秘不通": ["不大便"], "便秘干结": ["大便硬"],
     "尿频": ["小便数"], "小便次数多": ["小便数"], "尿不出来": ["小便不利"],
+    "没消化": ["下利清谷"],
     "浮肿": ["水肿"],
     # 四肢/肌肤
     "腿软": ["脚弱", "胫酸"], "腿没劲": ["脚弱"], "脚软": ["脚弱"],
@@ -243,6 +296,9 @@ SYMPTOM_ALIAS = {
     "皮肤痒": ["身痒", "瘙痒"], "身上痒": ["身痒", "瘙痒"],
     # 汗出
     "怕风": ["恶风"], "出虚汗": ["自汗"],
+    "不出汗": ["无汗"],
+    "一滴汗都发不出来": ["无汗"],
+    "怕冷不出汗": ["无汗恶风"],
     "睡着了出汗": ["盗汗"], "夜里出汗": ["盗汗"],
     "打喷嚏": ["清涕"], "流清涕": ["清涕"],
 
@@ -269,6 +325,50 @@ SYMPTOM_ALIAS = {
     # ⚠️ 本批未收，原因是「库里没有能用的目标词」而非漏补：
     #   痛经（经行腹痛 0 条）、月经后期（0 条）、乳房肿块（乳岩仅 2 条且属重证，语义过强）、
     #   咽乾（29 条全在古籍/本草，零条文类命中，被门禁 ④ 挡）。
+
+    # P0-1（2026-11-29）：从 App formula_oral_hints.json 离线提炼的短口语入口；
+    # 只收精确短语，不搬整段 oral。目标词过四道门禁，且「下午定时发热→日晡潮热」
+    # 因目标只在 bencao 命中，按门禁④撤掉。
+    "水一喝就吐": ["水入则吐"], "肚子咕噜乱叫": ["腹中雷鸣"],
+    "打嗝有酸臭味": ["干噫食臭"], "心口下方堵得硬邦邦": ["心下痞硬"],
+    "按着软软的不痛": ["按之濡"], "站起来就头晕": ["起则头眩"],
+    "心慌要按胸口": ["叉手自冒心"], "肚脐下方直跳": ["脐下悸"],
+    "肚子胀得像鼓": ["腹胀满"], "胡言乱语": ["谵语"],
+    "拉肚子停不下来": ["下利不止"], "大便带血": ["下血"],
+    "关节痛得不能屈伸": ["不可屈伸"], "碰一下痛得更厉害": ["近之则痛剧"],
+    "身体像火球": ["身大热"], "不怕冷只想吹风": ["但恶热"],
+    "口干想喝冰水": ["口燥渴"], "嘴里长溃疡": ["口舌生疮"],
+    "身黄像橘子色": ["身黄如橘子色"], "胸口痛到后背": ["心痛彻背"],
+    "皮肤像蛇皮": ["肌肤甲错"], "眼眶发黑": ["两目黯黑"],
+    "喉咙像水鸡叫": ["喉中水鸡声"], "吐黄黑老痰": ["浊痰"],
+    "躺下就憋醒": ["但坐不得眠"], "咳得气往上冲": ["咳逆上气"],
+    "爱哭想哭": ["悲伤欲哭"], "梦到遗精": ["梦遗失精"],
+    "小腹冷痛": ["少腹弦急"], "头发一把把掉": ["发落"],
+    "瘦得像皮包骨": ["羸瘦"], "脚肿得像发糕": ["脚肿如脱"],
+    "心里烦想吐": ["温温欲吐"], "手脚冰冷但脉细": ["手足厥寒"],
+    "饿但不想吃": ["饥而不欲食"], "吃东西就想吐": ["食谷欲呕"],
+    "胸口堵气短": ["胸中气塞"], "气往喉咙冲": ["气上冲咽喉"],
+    "憋气喘不过来": ["不得息"],
+    # 2026-12-02：端到端辨方测试 27/30，3 题失败均为召回缺失，补这些入口
+    # 真武汤（82 条）——「身瞤动」「振振欲擗地」原本零口语入口
+    "身上肌肉跳": ["身瞤动"], "肉跳": ["身瞤动"], "肌肉抽动": ["身瞤动"],
+    "站不稳": ["振振欲擗地"], "要倒地": ["振振欲擗地"],
+    "头晕站不住": ["振振欲擗地", "头眩"],
+    # 茵陈蒿汤（236 条）
+    "只有头出汗": ["但头汗出"], "头上出汗身上不出": ["但头汗出"],
+    "身上发黄": ["身必发黄"], "眼白发黄": ["身必发黄"],
+    # 泻心汤类（154 / 149 条）
+    "胃里堵": ["心下痞", "心下痞硬"], "心口堵": ["心下痞"],
+    # 古语自映射：这些术语只在一两条出现，走 keyword 档会被 min_total=3 误杀；
+    # 进 priority 档（min_total=1、免 free_ratio）才能在长句里抢占首槽。
+    "身瞤动": ["身瞤动"], "振振欲擗地": ["振振欲擗地"],
+    "头眩": ["头眩"], "但头汗出": ["但头汗出"], "心下痞": ["心下痞"],
+    # 2026-12-03：鉴别判据的口语入口。库内用「小便痛」「身必发黄」「大烦渴不解」，
+    # 患者说「尿痛」「黄疸」「喝水不解渴」——不映射就一字不中。
+    "尿痛": ["小便痛"], "尿血": ["小便痛"], "结石": ["小便痛"],
+    "黄疸": ["身必发黄"],
+    "大烦渴不解": ["大烦渴不解"],
+    "喝水不解渴": ["大烦渴不解"], "一直渴": ["渴欲饮水"],
 }
 # ⚠️ 仍缺的口语（本轮补完后 holdout 复盘得到，不是漏补，是"没有好目标词"）：
 #   「打嗝」这一类里「哕」只有 4 条，太窄没收；「痤疮」库里 0 条，改映射到「面皰」(3)。
@@ -393,7 +493,6 @@ def crossbook_hits(q):
             "source": e["s"],
             "label": label_of(e["s"], e.get("b")),
             "title": e["t"],
-            "asset": e["a"],
             "snippet": _snippet(e["x"], -1, len(q), SNIPPET_SPAN),
             "songben": n,
         })
@@ -468,6 +567,67 @@ def retrieve_ear_hits(q):
             "indication": p.get("indication") or "",
         })
         if len(out) >= MAX_EAR_HITS:
+            break
+    return out
+
+
+def load_herbs():
+    """App同源本草白名单；已隔离错挂条目，只保留可回答字段。"""
+    if "herbs" not in _CACHE:
+        items = _json("herbs.json").get("herbs") or []
+        _CACHE["herbs"] = [h for h in items
+                           if h.get("name") and h["name"] not in HERB_EXCLUDE]
+    return _CACHE["herbs"]
+
+
+def retrieve_herbs(q):
+    text = normalize(q)
+    has_intent = any(k in text for k in HERB_INTENT_TERMS)
+    out = []
+    for h in load_herbs():
+        keys = [h["name"]] + list(h.get("aliases") or [])
+        hits = [k for k in keys if k and len(k) >= 2 and k in text]
+        if not hits:
+            continue
+        # 只给两种入口：明确药名意图，或整句就是药名/别名本身。
+        # 防止「桂枝汤」被「桂枝」误触发成药物卡。
+        if not has_intent and not any(text.strip("。？?！!,， ") == k for k in hits):
+            continue
+        item = {"name": h["name"]}
+        for field in ("nature", "flavor", "meridians", "category",
+                      "action", "dosage", "contraindication"):
+            if h.get(field):
+                item[field] = h[field]
+        if h.get("aliases"):
+            item["aliases"] = h["aliases"][:4]
+        out.append(item)
+        if len(out) >= MAX_HERB_HITS:
+            break
+    return out
+
+
+def load_critical_illness():
+    """重症讲义观点索引；只含病名、病机线索、方证名。"""
+    if "critical_illness" not in _CACHE:
+        _CACHE["critical_illness"] = _json("critical_illness_index.json").get("entries") or []
+    return _CACHE["critical_illness"]
+
+
+def retrieve_critical_illness(q):
+    text = normalize(q)
+    if not any(k in text for k in CRITICAL_INTENT_TERMS):
+        return []
+    out = []
+    for e in load_critical_illness():
+        keys = [e.get("title") or ""] + list(e.get("keywords") or [])
+        if not any(k and k in text for k in keys):
+            continue
+        out.append({
+            "title": e.get("title") or "",
+            "subtitle": e.get("subtitle") or "",
+            "tags": list(e.get("tags") or [])[:6],
+        })
+        if len(out) >= MAX_CRITICAL_HITS:
             break
     return out
 
@@ -1153,6 +1313,13 @@ def prepare(q):
             "name": d["name"],
             "caution": (d.get("contraindication") or "").strip(),
             "gist": (d.get("explanation") or "").strip(),
+            # 2026-12-03：临床剂量随块输出。此前检索块只给原方（"葛根四两"），
+            # 模型拿不到 clinical 值，只能凭记忆默写 → 同一方不同轮给出不同克数。
+            "dose": " ".join(
+                "{}{}".format(c["name"], c["clinical"])
+                for c in (d.get("components") or [])
+                if c.get("clinical")
+            ),
         })
 
     formula_hits = []
@@ -1161,9 +1328,17 @@ def prepare(q):
         if fh:
             formula_hits.append(fh)
 
-    acu_rx = retrieve_acupuncture_entries(q) if is_acu else []
-    penetration = retrieve_penetration_hits(q) if is_acu else []
-    ear_points = retrieve_ear_hits(q) if is_acu else []
+    q_norm = normalize(q)
+    # ponytail: 处方旁路不依赖 is_acu，避免「扎哪」进全局针灸词表污染主检索排名。
+    acu_rx = (retrieve_acupuncture_entries(q)
+              if any(k in q_norm for k in ACU_RX_INTENT_TERMS) else [])
+    penetration = (retrieve_penetration_hits(q)
+                   if is_acu and any(k in q_norm for k in PENETRATION_INTENT_TERMS)
+                   else [])
+    ear_points = (retrieve_ear_hits(q)
+                  if is_acu and any(k in q_norm for k in EAR_INTENT_TERMS) else [])
+    herbs = retrieve_herbs(q)
+    critical = retrieve_critical_illness(q)
 
     return {
         "classics": res["hits"],
@@ -1178,6 +1353,8 @@ def prepare(q):
         "acupunctureHits": acu_rx,
         "penetrationHits": penetration,
         "earHits": ear_points,
+        "herbHits": herbs,
+        "criticalIllnessHits": critical,
         "diseases": aliases,
         "stats": stats_if_counting(q, res["total"], len(cases)),
         "emergency": is_emergency(q),
@@ -1243,6 +1420,39 @@ def build_context(r, question):
                 _clip(p["indication"], 46)))
         extra.append("\n".join(lines)[:MAX_ACU_STRUCT_BLOCK])
         extra.append("")
+    if r.get("herbHits"):
+        lines = ["【本草结构化数据（App同源整理；非讲稿原文）】"]
+        for h in r["herbHits"][:MAX_HERB_HITS]:
+            bits = []
+            if h.get("nature"):
+                bits.append("性味 " + _clip(h["nature"], 20))
+            if h.get("flavor"):
+                bits.append("味 " + _clip(h["flavor"], 12))
+            if h.get("meridians"):
+                m = h["meridians"]
+                bits.append("归经 " + _clip("、".join(m) if isinstance(m, list) else m, 18))
+            if h.get("category"):
+                bits.append("分类 " + _clip(h["category"], 12))
+            if h.get("action"):
+                bits.append("主治 " + _clip(h["action"], 30))
+            if h.get("dosage"):
+                bits.append("用量 " + _clip(h["dosage"], 30))
+            if h.get("contraindication"):
+                bits.append("禁忌 " + _clip(h["contraindication"], 36))
+            lines.append("· {}｜{}".format(h["name"], "｜".join(bits)))
+        extra.append("\n".join(lines)[:MAX_HERB_STRUCT_BLOCK])
+        extra.append("")
+    if r.get("criticalIllnessHits"):
+        lines = ["【重症讲义观点（人纪班闭门课/扶阳论坛讲稿整理；非个体化诊疗建议）】"]
+        for e in r["criticalIllnessHits"][:MAX_CRITICAL_HITS]:
+            bits = []
+            if e.get("subtitle"):
+                bits.append("病机线索 " + _clip(e["subtitle"], 56))
+            if e.get("tags"):
+                bits.append("讲稿方证名 " + "、".join(e["tags"][:5]))
+            lines.append("· {}｜{}".format(e["title"], "｜".join(bits)))
+        extra.append("\n".join(lines)[:MAX_CRITICAL_BLOCK])
+        extra.append("")
     if r["diseases"]:
         extra.append(disease_brief(r["diseases"]))
         extra.append("")
@@ -1259,6 +1469,8 @@ def build_context(r, question):
                 parts.append("禁忌 " + _clip(b["caution"], 46))
             if b["gist"]:
                 parts.append("要点 " + _clip(b["gist"], 40))
+            if b.get("dose"):
+                parts.append("临床剂量（照抄此值，勿自行换算） " + _clip(b["dose"], 90))
             if parts:
                 extra.append("· {}：{}".format(b["name"], "｜".join(parts)))
         extra.append("")
@@ -1287,7 +1499,7 @@ def build_context(r, question):
         extra.append("\n".join(lines)[:MAX_FORMULA_HIT_BLOCK])
         extra.append("")
     if r["cases"]:
-        extra.append("【倪师医案】（本地医案库，引用时写「医案 #序号」）")
+        extra.append("【倪师医案】（本地医案库，引用时写「医案 #序号」；**引用前必读该条「方剂」列——与本证所出方同方或同路才可引，仅症状词相同而方剂不同路（含方向相反）一律不引**）")
         for c in r["cases"][:MAX_CASES]:
             bits = ["#{}".format(c["seq"]), "诊断：" + _clip(c["diagnosis"], 40)]
             if c["mechanism"]:
@@ -1393,6 +1605,7 @@ def _selftest():
         assert len(hits) == 1, "宋本{}锚点不唯一".format(n)
     cb = prepare("宋本398条")
     assert any(h.get("songben") == 398 for h in cb["crossbook"]), "398须重定向金匮"
+    assert all("asset" not in h for h in cb["crossbook"]), "crossbook不得暴露asset字段"
     cb_ctx = build_context(cb, "宋本398条")
     assert "【宋本跨书归属】" in cb_ctx and "assets/" not in cb_ctx
 
@@ -1405,8 +1618,74 @@ def _selftest():
     assert "【针灸处方 / 透针" in acu_ctx, "针灸旁路块须出现"
     assert "assets/" not in acu_ctx and "medicalCase" not in acu_ctx
     assert "【耳穴" in build_context(prepare("耳穴 神门"), "耳穴 神门")
+    plain_ctx = build_context(prepare("冠心病"), "冠心病")
+    assert "【针灸处方 / 透针" not in plain_ctx and "【耳穴" not in plain_ctx, \
+        "无针灸/耳穴意图不得输出结构化旁路"
+    za = prepare("中风后手抬不起来，扎哪里？")
+    assert any("半身不遂" in h["symptom"] for h in za["acupunctureHits"]), \
+        "手抬不起来须命中半身不遂处方"
+    za_ctx = build_context(za, "中风后手抬不起来，扎哪里？")
+    assert "【针灸处方 / 透针" in za_ctx, "扎哪里须触发针灸处方旁路"
 
-    print("selftest OK：切词/检索/医案/穴位/二跳/自由率/多意图/审计/方剂反查/跨书/针灸旁路 全部通过")
+    # P0：口语索引（只加精确短语，不改排序）
+    gan = prepare("感冒了，怕冷不出汗，脖子后面发紧。")
+    assert "葛根汤" in gan["classics"][0]["title"] and "无汗" in gan["classics"][0]["title"], \
+        "项背强几几+无汗须首条命中葛根汤，实际：{}".format(gan["classics"][0]["title"][:30])
+    sleep = prepare("最近老是睡不着，心里烦，怎么办？")
+    assert any("虚烦" in h["title"] or "栀子豉汤" in h["title"]
+               for h in sleep["classics"][:3]), "心烦失眠须进栀子豉/虚烦条"
+    diar = prepare("拉肚子拉的全是没消化的东西，手脚冰凉。")
+    assert any("下利清谷" in h["title"] or "甘草干姜汤" in h["title"]
+               for h in diar["classics"][:3]), "没消化须进下利清谷条"
+    chronic = prepare("长期失眠怎么办？")
+    assert "酸枣仁汤" in chronic["classics"][0]["title"], "长期失眠须首条命中酸枣仁汤"
+
+    # P0-1：App oral hints 离线提炼的短别名（代表性断言）
+    for q, target in [
+        ("水一喝就吐", "水入则吐"),
+        ("站起来就头晕", "起则头眩"),
+        ("心慌要按胸口", "叉手自冒心"),
+        ("胸口痛到后背", "心痛彻背"),
+        ("手脚冰冷但脉细", "手足厥寒"),
+    ]:
+        assert target in symptom_terms(q), "P0-1 缺别名：{}→{}".format(q, target)
+        blob = " ".join(h["title"] + h["snippet"] for h in prepare(q)["classics"][:3])
+        assert target in blob, "P0-1 别名未带出条文：{}→{}".format(q, target)
+
+    # P0-2：本草结构化旁路（白名单 + 隔离）
+    herbs = load_herbs()
+    assert len(herbs) == 463 and not any(h["name"] in HERB_EXCLUDE for h in herbs), \
+        "本草安全子集须为463味且隔离3条错挂"
+    dan = retrieve_herbs("丹砂")
+    assert dan and dan[0]["name"] == "丹砂", "药名本身须命中本草结构化数据"
+    assert not retrieve_herbs("桂枝汤"), "方名不得误触发本草结构化数据"
+    assert retrieve_herbs("芎穷")[0]["name"] == "川芎", "人工核实别名须命中"
+    herb_ctx = build_context(prepare("丹砂性味归经"), "丹砂性味归经")
+    assert "【本草结构化数据" in herb_ctx and "assets/" not in herb_ctx
+    assert "clinical_notes" not in herb_ctx and "historical_notes" not in herb_ctx
+    # 口语意图（2026-12-01）：与药名双条件，泛词单独出现不得触块
+    assert retrieve_herbs("黄芪有什么功效") and retrieve_herbs("黄芪能吃吗"), \
+        "口语意图须触发本草结构化数据"
+    assert not retrieve_herbs("失眠怎么办"), "无药名不得因口语词触块"
+
+    # P1：重症讲义观点旁路（只给讲稿观点，不生成个体化诊疗方案）
+    critical = load_critical_illness()
+    assert len(critical) == 7, "重症讲义索引须为7篇"
+    gan = retrieve_critical_illness("倪师怎么讲肝癌")
+    assert gan and gan[0]["title"] == "肝癌", "重症观点须命中肝癌"
+    assert not retrieve_critical_illness("肝癌怎么治"), "无讲稿意图不得输出重症观点块"
+    critical_ctx = build_context(prepare("倪师怎么讲肝癌"), "倪师怎么讲肝癌")
+    assert "【重症讲义观点" in critical_ctx and "assets/" not in critical_ctx
+    # 口语意图（2026-12-01）：与病名双条件；「怎么治」刻意不收，防「厥阴」等泛术语误拉
+    assert retrieve_critical_illness("血癌能治吗") and retrieve_critical_illness("脑瘤怎么办"), \
+        "口语意图须触发重症观点"
+    assert not retrieve_critical_illness("厥阴病怎么治"), "泛六经术语不得因口语词触发重症块"
+    critical_block = critical_ctx.split("【重症讲义观点", 1)[1].split("\n\n", 1)[0]
+    assert "非个体化诊疗建议" in critical_block
+    assert "传统文化参考" not in critical_block and "非治疗方案" not in critical_block
+    assert "处方：" not in critical_block and "剂量" not in critical_block
+
+    print("selftest OK：切词/检索/医案/穴位/二跳/自由率/多意图/审计/方剂反查/跨书/针灸旁路/口语索引/本草旁路/重症观点 全部通过")
 
 
 def main(argv):

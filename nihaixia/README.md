@@ -9,7 +9,7 @@
 `129条伤寒论+太阳下篇阳明篇补齐` · `23篇金匮` · `72篇黄帝内经` · `374种本草` · `1,257例结构化医案+243例叙事` · `2,452页讲义` · `3.5M字精萃`
 
 [![GitHub Stars](https://img.shields.io/github/stars/jangviktor-web/nihaixia?style=for-the-badge&color=yellow&label=Stars)](https://github.com/jangviktor-web/nihaixia/stargazers)
-[![版本](https://img.shields.io/badge/版本-v2.3.3-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
+[![版本](https://img.shields.io/badge/版本-v2.3.4-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
 [![License](https://img.shields.io/badge/协议-MulanPSL--2.0-green?style=for-the-badge)](LICENSE)
 [![Agent Skills Standard](https://img.shields.io/badge/Agent%20Skills%20Standard-Ready-orange?style=for-the-badge&logo=openai&logoColor=white)]()
 [![Multi-Runtime](https://img.shields.io/badge/Multi--Runtime-5个-purple?style=for-the-badge)](#安装)
@@ -31,6 +31,8 @@
 将倪海厦（1954-2012）的中医思维、人纪系列教学、临床心法、天纪命理蒸馏为可激活的 Agent Skill，使 AI 能以倪海厦的视角进行六经辨证、经方选药、解读症状。
 
 **直接激活词**：`倪海厦` / `海厦视角` / `倪师` / `经方思维` / `倪海厦会怎么看`
+
+> **运行时依赖**：自动检索需要 Python 3.8+。若环境没有 Python，skill 会降级为文本检索并明确说明，不伪造检索结果。
 
 ---
 
@@ -95,6 +97,8 @@ cp -r nihaixia/ ~/.openclaw/skills/nihaixia/
 
 | 版本 | 关键变更 | 下载 |
 |:---|:---|:---|
+| v2.3.4 | 质量修复与测试体系：引文逐字 100%、剂量偏差归零、鉴别先给判据 | [zip](https://github.com/jangviktor-web/nihaixia/archive/refs/tags/v2.3.4.zip) |
+| v2.3.3 | 出处纪律与可考据性：条文号统一宋本、溯源标记、考据陷阱 14/14 | [zip](https://github.com/jangviktor-web/nihaixia/archive/refs/tags/v2.3.3.zip) |
 | v2.3.1 | 输出格式折中版：口语主体 + 表格/加粗标注重点 | [zip](https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/releases/download/v2.3.1/nihaixia-2.3.1.zip) |
 | v2.3.0 | 258 方剂量全量勘误 + 经方条文卡片体系 | [tar.gz](https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/releases/download/V2.3.0/nihaixia_skill_20260815_v2.3.0.tar.gz) |
 | v2.2.8d | 卡片触发规则前移 + 出卡对账校验 | [tar.gz](https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/releases/download/V2.3.0/nihaixia_skill_20260815_v2.2.8d.tar.gz) |
@@ -176,6 +180,20 @@ cp -r nihaixia/ ~/.openclaw/skills/nihaixia/
 ---
 
 ## 效果演示
+
+### v2.3.4 · 不出错
+
+<div align="center">
+
+**从「看得懂」到「查得证」到「不出错」：三个版本各解决了什么**
+
+<img width="1000" alt="三版本演进：v2.3.1 看得懂、v2.3.3 查得证、v2.3.4 不出错" src="docs/benchmark-versions_zh.svg" />
+
+**v2.3.4 测试记录：6 套回归 + 20 题端到端机检 + 模型强度对照**
+
+<img width="1000" alt="v2.3.4 测试记录" src="docs/benchmark-test-record_zh.svg" />
+
+</div>
 
 ### v2.3.3 · 可考据性
 

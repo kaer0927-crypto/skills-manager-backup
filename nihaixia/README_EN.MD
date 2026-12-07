@@ -9,7 +9,7 @@
 `129 articles of Shang Han Lun + Taiyang/Yangming supplement` · `23 chapters of Jin Gui` · `72 chapters of Huang Di Nei Jing` · `374 herbs of Materia Medica` · `1,257 structured cases + 243 narrative cases` · `2,452 pages of lecture notes` · `3.5M characters distilled`
 
 [![GitHub Stars](https://img.shields.io/github/stars/jangviktor-web/nihaixia?style=for-the-badge&color=yellow&label=Stars)](https://github.com/jangviktor-web/nihaixia/stargazers)
-[![Version](https://img.shields.io/badge/version-v2.3.3-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
+[![Version](https://img.shields.io/badge/version-v2.3.4-blue?style=for-the-badge)](https://github.com/jangviktor-web/nihaixia/releases)
 [![TCM Mind Distiller](https://img.shields.io/badge/TCM_Mind_Distiller-v4.4.0-red?style=for-the-badge)](https://github.com/jangviktor-web/tcm-distiller)
 [![License](https://img.shields.io/badge/license-MulanPSL--2.0-green?style=for-the-badge)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-Ready-orange?style=for-the-badge&logo=anthropic&logoColor=white)]()
@@ -103,6 +103,10 @@ Download: https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/archive
 Download: https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/archive/refs/tags/V2.2.0.zip
 #### V2.2.1 (Changelog: index system restructured)
 Download: https://ghproxy.net/https://github.com/jangviktor-web/nihaixia/archive/refs/tags/V2.2.1.zip
+#### v2.3.3 (Changelog: source discipline and verifiability — article numbers unified to the Song edition, provenance markers, 14/14 provenance-trap tests)
+Download: https://github.com/jangviktor-web/nihaixia/archive/refs/tags/v2.3.3.zip
+#### v2.3.4 (Changelog: quality fixes and test system — 100% verbatim quotations, dosage deviations eliminated, differentiation states its criterion first)
+Download: https://github.com/jangviktor-web/nihaixia/archive/refs/tags/v2.3.4.zip
 
 </details>
 
@@ -173,6 +177,20 @@ Taiyin (spleen cold) → Shaoyin (heart-kidney yang deficiency) → Jueyin (yin-
 ---
 
 ## Demonstration
+
+### v2.3.4 · No Mistakes
+
+<div align="center">
+
+**From "readable" to "verifiable" to "no mistakes": what each version solved**
+
+<img width="1000" alt="Three-version evolution: v2.3.1 readable, v2.3.3 verifiable, v2.3.4 accurate" src="docs/benchmark-versions_en.svg" />
+
+**v2.3.4 test record: 6 regression suites + 20-question end-to-end checks + model/effort comparison**
+
+<img width="1000" alt="v2.3.4 test record" src="docs/benchmark-test-record_en.svg" />
+
+</div>
 
 ### v2.3.3 · Verifiability
 
