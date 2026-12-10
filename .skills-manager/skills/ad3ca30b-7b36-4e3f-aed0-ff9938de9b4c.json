@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "ad3ca30b-7b36-4e3f-aed0-ff9938de9b4c",
+  "path": "frontend-slides",
+  "path_key": "frontend-slides",
+  "enabled": true,
+  "tags": [
+    "PPT可编辑生成"
+  ],
+  "source": {
+    "type": "skillssh",
+    "ref": "zarazhangrui/frontend-slides/frontend-slides",
+    "subpath": "plugins/frontend-slides/skills/frontend-slides",
+    "branch": null
+  }
+}
