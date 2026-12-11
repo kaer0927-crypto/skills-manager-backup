@@ -1,6 +1,6 @@
 ---
 name: prototype-design
-description: 从零初始化一个离线 HTML 三栏 PRD 原型项目骨架（左目录 + 中页面 + 右需求说明，双击 index.html 即可查看，用于需求评审与给开发交底）。仅在需求明确后、需要新建或初始化离线 HTML 原型项目骨架（或说「给开发看原型」「新建 PRD 原型项目」「/prototype-design」）时使用。不用于需要 Vue3 可交互前端工程或给客户/领导演示的场景（改用 demo-design）；也不用于已有原型项目内的「加页面 / 改描述 / 删节点」（由项目自带的 CLAUDE.md + scripts/ 接管，本 skill 不再触发）。
+description: 初始化一个 PRD 原型项目。当用户提到"新建原型项目 / 初始化原型 / 做一个原型 / 原型项目 / 给开发看原型 / 原型链接 / mockup / prototype"时使用本 skill，即使用户没有明说"用 skill"。skill 只负责初始化；初始化完成后，用户在原型项目目录里的"加页面 / 改描述 / 删节点"等需求，由项目自带的 CLAUDE.md + scripts/ 接管，本 skill 不再触发。
 ---
 
 # prototype-design

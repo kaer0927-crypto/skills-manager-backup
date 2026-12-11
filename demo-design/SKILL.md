@@ -1,6 +1,6 @@
 ---
 name: demo-design
-description: 快速创建与迭代 Vue3 + Vite + Mock 可交互前端演示 Demo（纯前端、不接真实后端，预制移动端 Vant4 与 PC 管理后台 Element Plus，支持初始化、持续迭代与构建静态发布）。仅在需求已确认、需要给客户或领导演示交互效果，或说「做/迭代/发布一个 Vue/H5/管理后台 demo」「/demo-design」时使用。不用于需求未确认前的分析（改用 requirements-pipeline），也不用于从零初始化给研发评审用的离线 HTML 三栏 PRD 原型项目（改用 prototype-design）。
+description: 快速创建与迭代产品原型 Demo（Vue3 + Vite + Mock，纯前端、不接真实后端）。预制「移动端(Vant4)」与「PC管理后台(Element Plus)」两种类型，支持初始化、开发迭代、构建静态产物发布。当用户输入 /demo-design，或提出"做/新建/初始化一个 Demo/原型""移动端 H5 demo""管理后台 demo""迭代/继续开发某个 demo""把 demo 构建/发布"等诉求时触发。
 ---
 
 # demo-design
