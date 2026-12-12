@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "847a9c04-a31f-48a4-affa-6cd64ea6f4e5",
+  "path": "agent-cast",
+  "path_key": "agent-cast",
+  "enabled": true,
+  "tags": [
+    "其他AI过来配合"
+  ],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/KKKKhazix/khazix-skills/tree/main/agent-cast",
+    "subpath": "agent-cast",
+    "branch": "main"
+  }
+}
