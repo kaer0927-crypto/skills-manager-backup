@@ -5,7 +5,7 @@
   "path_key": "agent-cast",
   "enabled": true,
   "tags": [
-    "其他AI过来配合"
+    "协调其他 ai"
   ],
   "source": {
     "type": "git",
