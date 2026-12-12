@@ -3,5 +3,29 @@
   "scenario_id": "90da5f82-6782-40a9-8d0f-a8816d30aeca",
   "skill_id": "3dd06f37-6db3-4963-97f8-a7d7854ad6ff",
   "sort_order": 10,
-  "tools": {}
+  "tools": {
+    "antigravity": true,
+    "augment": true,
+    "claude_code": true,
+    "codebuddy": true,
+    "codex": true,
+    "continue": true,
+    "cursor": true,
+    "deepseek_harness": true,
+    "droid": true,
+    "gemini_cli": true,
+    "grok": true,
+    "kilo_code": true,
+    "kiro": true,
+    "minimax_code": true,
+    "openclaw": true,
+    "pi": true,
+    "qoder": true,
+    "roo_code": true,
+    "trae": true,
+    "warp": true,
+    "workbuddy": true,
+    "workbuddy_overseas": true,
+    "zcode": true
+  }
 }
