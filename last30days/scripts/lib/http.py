@@ -5,12 +5,16 @@ import io
 import ipaddress
 import json
 from collections import OrderedDict
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import math
 import os
 import random
 import re
+import shutil
 import socket
 import string
+import subprocess
 import threading
 import time
 import urllib.error
@@ -33,6 +37,28 @@ MAX_ERROR_BODY_BYTES = 64 * 1024
 _URL_USERINFO_RE = re.compile(r"(https?://)[^\s/?#]+@", re.IGNORECASE)
 
 
+def _is_loopback_http_url(url: str) -> bool:
+    """True for a plaintext URL whose host never leaves the machine."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if parts.scheme != "http":
+        return False
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _carries_provider_credential(headers: Dict[str, str]) -> bool:
+    """True when the request carries an API key in a header, not in the URL."""
+    return any(str(name).lower() in proxy._PROVIDER_AUTH_HEADERS for name in headers)
+
+
 def log(msg: str):
     """Log debug message to stderr with any embedded URL userinfo scrubbed."""
     _log.debug(_URL_USERINFO_RE.sub(r"\1", msg))
@@ -50,6 +76,25 @@ RETRY_DELAY = 2.0
 MAX_RETRY_DELAY_SECONDS = 60.0
 # A reset value this large is an absolute epoch timestamp, not delta-seconds.
 _EPOCH_RESET_THRESHOLD = 100_000_000.0
+_RFC850_DATE = re.compile(
+    r"[A-Za-z]+, [0-9]{2}-[A-Za-z]{3}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT"
+)
+
+
+def _retry_after_date_delay(raw: str, now: float) -> float:
+    retry_at = parsedate_to_datetime(raw)
+    # Obsolete HTTP asctime dates omit GMT but still mean UTC.
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=timezone.utc)
+    if _RFC850_DATE.fullmatch(raw.strip()):
+        # HTTP uses a rolling 50-year limit for RFC 850's two-digit year.
+        current = datetime.fromtimestamp(now, tz=timezone.utc)
+        limit_year = current.year + 50
+        year = limit_year - (limit_year - retry_at.year) % 100
+        if year == limit_year and retry_at.timetuple()[1:6] > current.timetuple()[1:6]:
+            year -= 100
+        retry_at = retry_at.replace(year=year)
+    return retry_at.timestamp() - now
 
 
 def retry_delay_from_headers(headers, fallback):
@@ -73,7 +118,9 @@ def retry_delay_from_headers(headers, fallback):
     USPTO Patent Public Search names its wait in
     ``x-rate-limit-retry-after-seconds`` instead.
 
-    Returns ``fallback`` when none of these headers is present or parseable.
+    ``Retry-After`` accepts both delay-seconds and an HTTP-date. Date values
+    are converted to a delay against the current clock and share the same cap.
+    Returns ``fallback`` when none of these headers names a positive delay.
     """
     if not headers:
         return fallback
@@ -88,10 +135,16 @@ def retry_delay_from_headers(headers, fallback):
         try:
             value = float(raw)
         except (TypeError, ValueError):
-            continue
-        if value >= _EPOCH_RESET_THRESHOLD:
-            # GitHub-style absolute reset time.
-            value = value - time.time()
+            if name != "Retry-After" or not isinstance(raw, str):
+                continue
+            try:
+                value = _retry_after_date_delay(raw, time.time())
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+        else:
+            if value >= _EPOCH_RESET_THRESHOLD:
+                # GitHub-style absolute reset time.
+                value = value - time.time()
         if value > 0:
             return min(value, MAX_RETRY_DELAY_SECONDS)
     return fallback
@@ -113,6 +166,7 @@ _CROSS_ORIGIN_AUTH_HEADERS = frozenset(
         "x-csrf-token",
         "x-goog-api-key",
         "x-subscription-token",
+        "x-treg-token",
     }
 )
 
@@ -674,14 +728,14 @@ def _open_request(req, timeout, *, bypass_proxy=False):
     return opener.open(req, timeout=timeout)
 
 
-def open_request(req, timeout):
+def open_request(req, timeout, *, bypass_proxy=False):
     """Open ``req`` with cross-origin credential stripping (see #1062).
 
     Public entry point for modules that build their own ``Request`` and would
     otherwise call ``urllib.request.urlopen`` directly, bypassing the redirect
     handler installed above.
     """
-    return _open_request(req, timeout)
+    return _open_request(req, timeout, bypass_proxy=bypass_proxy)
 
 
 _failure_sink: ContextVar[Optional[list["HTTPError"]]] = ContextVar(
@@ -694,6 +748,10 @@ _expected_miss_statuses: ContextVar[frozenset[int]] = ContextVar(
 )
 _expected_no_host: ContextVar[Optional[list["HTTPError"]]] = ContextVar(
     "last30days_http_expected_no_host",
+    default=None,
+)
+_on_dispatch_hook: ContextVar[Optional[Callable[[], None]]] = ContextVar(
+    "last30days_http_on_dispatch",
     default=None,
 )
 
@@ -856,6 +914,21 @@ def _scrub_fixture_url(url: str) -> str:
         return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
     except ValueError:
         return url
+
+
+def _scrub_log_url(url: str) -> str:
+    """Redact secret query parameters for logs, omitting unparseable URLs entirely."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<unparseable url>"
+    query = urlencode(
+        [
+            (key, "<redacted>" if _is_secret_key(key) else value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        ]
+    )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
 
 
 def _fixture_request(
@@ -1202,11 +1275,12 @@ class HTTPError(Exception):
 class DeadlineExceeded(HTTPError):
     """The caller's shared wall deadline expired across request retries."""
 
-    def __init__(self):
+    def __init__(self, *, dispatched: bool = False):
         super().__init__(
             "Request deadline exceeded",
             outcome_state=health.TIMEOUT,
         )
+        self.dispatched = dispatched
 
 
 class ResponseTooLarge(HTTPError):
@@ -1309,6 +1383,16 @@ def capture_failures():
         _failure_sink.reset(token)
 
 
+def has_captured_failures() -> bool:
+    """Check the current failure sink without replacing or consuming it."""
+    return bool(_failure_sink.get())
+
+
+def captured_failures() -> tuple["HTTPError", ...]:
+    """The failures captured so far in the current context, without replacing or consuming them."""
+    return tuple(_failure_sink.get() or ())
+
+
 @contextmanager
 def tee_failures():
     """Observe failures locally WITHOUT hiding them from the enclosing sink.
@@ -1406,6 +1490,26 @@ def expected_no_host():
         yield dropped
     finally:
         _expected_no_host.reset(token)
+
+
+@contextmanager
+def observe_dispatch(callback: Callable[[], None]):
+    """Invoke ``callback`` once an underlying transport attempt is dispatched.
+
+    Nested hooks chain so inner observers do not hide outer ones.
+    """
+    parent = _on_dispatch_hook.get()
+    if parent is None:
+        combined = callback
+    else:
+        def combined() -> None:
+            parent()
+            callback()
+    token = _on_dispatch_hook.set(combined)
+    try:
+        yield
+    finally:
+        _on_dispatch_hook.reset(token)
 
 
 def _is_no_host(error: BaseException) -> bool:
@@ -1536,6 +1640,7 @@ def request(
     max_bytes: Optional[int] = None,
     decode_errors: str = "strict",
     ip_validator: Optional[Callable[[Union[ipaddress.IPv4Address, ipaddress.IPv6Address]], bool]] = None,
+    on_dispatch: Callable[[], None] | None = None,
 ) -> Union[Dict[str, Any], str, tuple[Union[Dict[str, Any], str], ResponseHeaders]]:
     """Make an HTTP request and return JSON response.
 
@@ -1589,8 +1694,6 @@ def request(
         raise ValueError("owned transport requires a bodyless GET")
     if owned_get and deadline_monotonic is None:
         raise ValueError("owned GET requires an operation deadline")
-    if owned_get and bypass_proxy:
-        raise ValueError("owned GET does not support proxy bypass")
     if owned_get and return_headers:
         raise ValueError("owned GET does not report response headers")
     if public_only and local_bridge_only:
@@ -1610,6 +1713,16 @@ def request(
             _raise(HTTPError("Refused non-public URL"))
     headers = headers or {}
     headers.setdefault("User-Agent", USER_AGENT)
+
+    # A provider key bound for a plaintext loopback endpoint must not ride the
+    # ambient HTTP proxy. CONFIGURATION.md promises loopback provider overrides
+    # bypass proxy settings for the request, "keeping the token on the local
+    # connection" - `SCRAPECREATORS_BASE_URL` carries its key in `X-api-key`, not
+    # `Authorization`, so it needs the same rule as the bearer-based providers.
+    # Keyed on the credential header, not the URL alone: ordinary loopback
+    # traffic keeps whatever proxy route it was configured with.
+    if not bypass_proxy and _is_loopback_http_url(url) and _carries_provider_credential(headers):
+        bypass_proxy = True
 
     if params:
         filtered = {k: str(v) for k, v in params.items() if v is not None}
@@ -1705,6 +1818,18 @@ def request(
     dns_attempts = 0
     attempt = 0
     response_headers: Optional[ResponseHeaders] = None
+    dispatch_hook = _on_dispatch_hook.get()
+    request_dispatched = False
+
+    def _notify_dispatch() -> None:
+        nonlocal request_dispatched
+        if request_dispatched:
+            return
+        request_dispatched = True
+        if on_dispatch is not None:
+            on_dispatch()
+        if dispatch_hook is not None:
+            dispatch_hook()
 
     def raise_recorded(error: HTTPError) -> None:
         if fixture_request is not None:
@@ -1712,7 +1837,7 @@ def request(
         _raise(error)
 
     def deadline_error() -> HTTPError:
-        return DeadlineExceeded()
+        return DeadlineExceeded(dispatched=request_dispatched)
 
     def sleep_before_retry(delay: float) -> bool:
         """Sleep only when the full delay fits inside the caller's deadline."""
@@ -1735,8 +1860,12 @@ def request(
 
     def open_and_read(
         request_timeout: float,
+        *,
+        dispatch_notified: bool = False,
     ) -> tuple[int, str | None, urllib.error.HTTPError | None]:
         nonlocal response_headers
+        if not dispatch_notified:
+            _notify_dispatch()
         try:
             transport = (
                 _open_request(req, request_timeout, bypass_proxy=True)
@@ -1790,6 +1919,10 @@ def request(
                     owned_kwargs["with_headers"] = True
                 if max_bytes is not None:
                     owned_kwargs["max_bytes"] = max_bytes
+                if bypass_proxy:
+                    owned_kwargs["bypass_proxy"] = True
+                if on_dispatch is not None or dispatch_hook is not None:
+                    owned_kwargs["on_start"] = _notify_dispatch
                 owned = bounded_get.get(
                     req, timeout=request_timeout,
                     deadline_monotonic=deadline_monotonic, cancel=cancel,
@@ -1805,7 +1938,9 @@ def request(
                     usage.cancel(charge)
                 raise
             except bounded_get.GetTimeout as exc:
-                if not exc.started:
+                if exc.started:
+                    _notify_dispatch()
+                else:
                     cancel_deadline = (
                         deadline_monotonic
                         if deadline_monotonic is not None
@@ -1815,7 +1950,12 @@ def request(
                         usage.cancel(charge)
                 raise deadline_error() from exc
             except bounded_get.ResponseTooLarge as exc:
+                _notify_dispatch()
                 raise ResponseTooLarge(str(exc)) from exc
+            except Exception:
+                _notify_dispatch()
+                raise
+            _notify_dispatch()
             if routed is not None:
                 status, body, error, owned_headers = owned
                 if error is None:
@@ -1836,19 +1976,38 @@ def request(
             return status, decoded, error
         if deadline_monotonic is None and cancel is None:
             return open_and_read(request_timeout)
+        if cancel is not None and cancel.is_set():
+            raise deadline_error()
         wait_deadline = deadline_monotonic or (time.monotonic() + request_timeout)
         remaining = wait_deadline - time.monotonic()
         if remaining <= 0:
             raise deadline_error()
         future: Future = Future()
+        dispatch_lock = threading.Lock()
+        abandoned = False
 
         def worker() -> None:
             try:
-                if cancel is not None and cancel.is_set():
-                    raise deadline_error()
-                future.set_result(open_and_read(request_timeout))
+                with dispatch_lock:
+                    if (
+                        abandoned
+                        or (cancel is not None and cancel.is_set())
+                        or (deadline_monotonic is not None and time.monotonic() >= deadline_monotonic)
+                    ):
+                        raise deadline_error()
+                    _notify_dispatch()
+                future.set_result(open_and_read(request_timeout, dispatch_notified=True))
             except BaseException as exc:
                 future.set_exception(exc)
+
+        def abandon_and_raise(cause: BaseException | None = None) -> None:
+            nonlocal abandoned
+            with dispatch_lock:
+                abandoned = True
+                err = deadline_error()
+            if cause is not None:
+                raise err from cause
+            raise err
 
         threading.Thread(target=worker, daemon=True).start()
         if cancel is None:
@@ -1857,13 +2016,13 @@ def request(
             except TimeoutError as exc:
                 if future.done():
                     return future.result()
-                raise deadline_error() from exc
+                abandon_and_raise(exc)
         while True:
             if cancel.is_set():
-                raise deadline_error()
+                abandon_and_raise()
             remaining = wait_deadline - time.monotonic()
             if remaining <= 0:
-                raise deadline_error()
+                abandon_and_raise()
             try:
                 return future.result(timeout=min(remaining, 0.1))
             except TimeoutError:
@@ -1939,6 +2098,8 @@ def request(
                 return value, response_headers
             return value
         except (DeadlineExceeded, ResponseTooLarge) as exc:
+            if isinstance(exc, DeadlineExceeded) and request_dispatched and not exc.dispatched:
+                exc.dispatched = True
             raise_recorded(exc)
         except urllib.error.HTTPError as e:
             safe_reason = _scrub_error_text(str(e.reason)) or ""
@@ -2180,7 +2341,7 @@ def get_text(
             **bounds,
         )
     except HTTPError as e:
-        log(f"get_text failed ({e}): {url}")
+        log(f"get_text failed ({e}): {_scrub_log_url(url)}")
         return None
     if landed is None:
         return answer
@@ -2615,6 +2776,103 @@ def reddit_only_redirect(url: str) -> bool:
     return parts.scheme == "https" and (host == "reddit.com" or host.endswith(".reddit.com"))
 
 
+REDDIT_CURL_FALLBACK_VAR = 'LAST30DAYS_REDDIT_CURL_FALLBACK'
+
+
+def _reddit_session_get_curl(
+    url: str,
+    headers: Dict[str, str],
+    timeout: float,
+    deadline_monotonic: Optional[float],
+) -> tuple[Optional[int], Optional[str]]:
+    """One curl GET for the session lane, or ``(None, None)`` when unavailable.
+
+    The cookie is sent through curl's stdin config, never as a command
+    argument or log line. Redirects are not followed, so the URL guard still
+    decides which hosts this lane may contact. Curl's own config is disabled
+    so a user's .curlrc cannot trace the cookie or redirect the output.
+    """
+    curl = shutil.which("curl")
+    if not curl:
+        return None, None
+    max_time = float(timeout)
+    if deadline_monotonic is not None:
+        remaining = deadline_monotonic - time.monotonic()
+        if remaining <= 0:
+            return None, None
+        max_time = min(max_time, remaining)
+    parent_deadline = time.monotonic() + max_time
+    # A rounded zero disables curl's own timeout, so the parent enforces the
+    # deadline even when the remaining budget is tiny.
+    curl_max_time = max(0.1, max_time)
+    cmd = [
+        curl, "--disable", "--silent", "--compressed", "--max-redirs", "0",
+        "--connect-timeout", "10", "--max-time", f"{curl_max_time:.1f}",
+        "--config", "-", "--write-out", "\n%{http_code}", url,
+    ]
+    config = "\n".join(
+        f'header = "{name}: {value}"' for name, value in headers.items()
+    ).encode()
+    proc = None
+    stop_killer = threading.Event()
+
+    def kill_on_deadline() -> None:
+        if stop_killer.wait(max(0.0, parent_deadline - time.monotonic())):
+            return
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+
+    killer = None
+    try:
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        killer = threading.Thread(target=kill_on_deadline, daemon=True)
+        killer.start()
+        proc.stdin.write(config)
+        proc.stdin.close()
+        chunks: list[bytes] = []
+        total = 0
+        cap = MAX_RESPONSE_BYTES + 1
+        while total < cap:
+            if time.monotonic() >= parent_deadline:
+                proc.kill()
+                proc.wait(timeout=5)
+                return None, None
+            reader = proc.stdout.read1 if hasattr(proc.stdout, "read1") else proc.stdout.read
+            chunk = reader(min(_READ_CHUNK_BYTES, cap - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > MAX_RESPONSE_BYTES:
+            proc.kill()
+            proc.wait(timeout=5)
+            return None, None
+        proc.wait(timeout=max(5.0, parent_deadline - time.monotonic() + 5))
+        if proc.returncode != 0:
+            return None, None
+        raw = b"".join(chunks)
+    except Exception:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+        return None, None
+    finally:
+        stop_killer.set()
+        if killer is not None:
+            killer.join(timeout=1)
+    parts = raw.rsplit(b"\n", 1)
+    if len(parts) != 2:
+        return None, None
+    try:
+        status = int(parts[1].decode("ascii", "replace").strip() or 0)
+    except ValueError:
+        return None, None
+    body = parts[0].decode("utf-8", "replace") if status else ""
+    return (status or None), body
+
+
 def reddit_session_get(
     url: str,
     cookie_header: str,
@@ -2623,6 +2881,7 @@ def reddit_session_get(
     timeout: float = 20,
     deadline_monotonic: Optional[float] = None,
     limiter: Optional[RateLimiter] = None,
+    on_extra_request: Optional[Callable[[], bool]] = None,
 ) -> tuple[Optional[int], Optional[str], bool]:
     """GET ``url`` with the session cookie: ``(status, body, from_memo)``.
 
@@ -2649,6 +2908,7 @@ def reddit_session_get(
     bounds: Dict[str, Any] = {"redirect_guard": reddit_only_redirect}
     if deadline_monotonic is not None:
         bounds["deadline_monotonic"] = deadline_monotonic
+    status = 200
     with capture_failures():
         try:
             body = request(
@@ -2656,10 +2916,25 @@ def reddit_session_get(
                 max_429_retries=0, raw=True, **bounds,
             )
         except HTTPError as error:
-            return error.status_code, error.body, False
+            if error.status_code == 403 and os.environ.get(REDDIT_CURL_FALLBACK_VAR) == "1":
+                if on_extra_request is not None and not on_extra_request():
+                    # Budget exhaustion is not a dead login. A None status
+                    # keeps this page at ERROR and avoids a six-hour session block.
+                    return None, None, False
+                (limiter or REDDIT_SESSION_LIMITER).acquire()
+                fallback_status, fallback_body = _reddit_session_get_curl(
+                    url, headers, timeout, deadline_monotonic,
+                )
+                if fallback_status is None:
+                    return error.status_code, error.body, False
+                status, body = fallback_status, fallback_body
+            else:
+                return error.status_code, error.body, False
         except Exception:
             return None, None, False
     text = body if isinstance(body, str) else ""
+    if status != 200:
+        return status, text, False
     with _REDDIT_SESSION_MEMO_LOCK:
         _REDDIT_SESSION_MEMO[url] = (200, text)
         _REDDIT_SESSION_MEMO.move_to_end(url)

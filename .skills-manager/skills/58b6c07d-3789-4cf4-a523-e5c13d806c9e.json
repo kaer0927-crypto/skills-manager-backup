@@ -5,8 +5,7 @@
   "path_key": "prd-writer-01",
   "enabled": true,
   "tags": [
-    "prd",
-    "prd 文档写作01"
+    "ToB方法论PRD写作"
   ],
   "source": {
     "type": "local",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import errno
 import json
 import locale
 import os
@@ -75,7 +76,7 @@ KEYCHAIN_KEYS = (
     "TRUTHSOCIAL_TOKEN", "BRAVE_API_KEY", "EXA_API_KEY", "SERPER_API_KEY",
     "OPENROUTER_API_KEY", "PERPLEXITY_API_KEY", "PARALLEL_API_KEY", "XQUIK_API_KEY",
     "XIAOHONGSHU_API_BASE", "GITHUB_TOKEN", "BRIGHTDATA_API_KEY",
-    "X_BEARER_TOKEN", "DEEPLINE_API_KEY",
+    "X_BEARER_TOKEN", "DEEPLINE_API_KEY", "TREG_API_KEY",
 )
 
 # pass(1) integration: Linux/Unix analog of the Keychain source. Each key in
@@ -315,13 +316,36 @@ def _is_symlink_or_junction(path: Path) -> bool:
     return bool(isjunction and isjunction(path))
 
 
+class ConfigReadError(OSError):
+    """A config file that exists could not be read right now (the cause is chained)."""
+
+
+# A missing file, a path that is not a file, or a refused symlink is an ordinary
+# absent or unsafe config. Any other read failure may pass on a later attempt.
+_ABSENT_OR_UNSAFE_ERRNOS = frozenset({
+    errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EMLINK, errno.EISDIR,
+})
+
+
+def _is_transient_read_error(exc: OSError) -> bool:
+    if isinstance(exc, (FileNotFoundError, NotADirectoryError, IsADirectoryError)):
+        return False
+    return exc.errno not in _ABSENT_OR_UNSAFE_ERRNOS
+
+
 def load_env_file(
     path: Path,
     *,
     allow_symlink: bool = True,
     strict_keys: bool = False,
+    raise_read_errors: bool = False,
 ) -> dict[str, str]:
-    """Load environment variables from a file."""
+    """Load environment variables from a file.
+
+    An unreadable file yields ``{}`` unless ``raise_read_errors`` is set. Then a
+    read failure that could pass on a later attempt raises ``ConfigReadError``, while a
+    missing file or a refused symlink still yields ``{}``.
+    """
     env: dict[str, str] = {}
     if not path:
         return env
@@ -350,7 +374,9 @@ def load_env_file(
             fd = os.open(path.name, flags, dir_fd=parent_fd)
         else:
             fd = os.open(path, flags)
-    except OSError:
+    except OSError as exc:
+        if raise_read_errors and _is_transient_read_error(exc):
+            raise ConfigReadError(f"config file could not be opened ({type(exc).__name__})") from exc
         return env
     finally:
         if parent_fd >= 0:
@@ -367,7 +393,9 @@ def load_env_file(
         fd = -1
         with handle:
             raw = handle.read(_MAX_ENV_FILE_BYTES + 1)
-    except OSError:
+    except OSError as exc:
+        if raise_read_errors and _is_transient_read_error(exc):
+            raise ConfigReadError(f"config file could not be read ({type(exc).__name__})") from exc
         return env
     finally:
         if fd >= 0:
@@ -627,11 +655,34 @@ def _find_project_env() -> Path | None:
 
 def _load_config_files(
     policy: ConfigLoadPolicy,
+    *,
+    raise_read_errors: bool = False,
 ) -> tuple[dict[str, str], dict[str, str], Path | None]:
-    file_env = load_env_file(CONFIG_FILE) if CONFIG_FILE else {}
+    file_env = (
+        load_env_file(CONFIG_FILE, raise_read_errors=raise_read_errors) if CONFIG_FILE else {}
+    )
     project_path = _find_project_env() if _project_config_trusted(policy, file_env) else None
-    project_env = load_env_file(project_path, allow_symlink=False) if project_path else {}
+    project_env = (
+        load_env_file(project_path, allow_symlink=False, raise_read_errors=raise_read_errors)
+        if project_path else {}
+    )
     return file_env, project_env, project_path
+
+
+def resolve_searxng_url() -> str | None:
+    """Read only the approved SearXNG setting, without exporting process settings."""
+    key = "LAST30DAYS_SEARXNG_URL"
+    value = os.environ.get(key)
+    if value and not is_unsubstituted_template(value):
+        return value
+    # A read failure that may pass raises ConfigReadError, so a caller can retry instead of
+    # remembering "no URL". A missing or unsafe file is still just absent.
+    file_env, project_env, _ = _load_config_files(ConfigLoadPolicy(), raise_read_errors=True)
+    for layer in (project_env, file_env):
+        value = layer.get(key)
+        if value is not None and not is_unsubstituted_template(value):
+            return value
+    return None
 
 
 def has_recorded_browser_consent() -> bool:
@@ -673,6 +724,8 @@ def resolve_memory_dir(save_dir: str | None = None) -> str:
         )
     if value is None:
         value = str(Path.home() / "Documents" / "Last30Days")
+    if value and not value.strip():
+        raise ValueError("--save-dir / LAST30DAYS_MEMORY_DIR cannot be whitespace-only.")
     return str(Path(value).expanduser().absolute()) if value else ""
 
 
@@ -701,14 +754,23 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         ('LAST30DAYS_RERANK_MODEL', None),
         ('LAST30DAYS_X_MODEL', None),
         ('LAST30DAYS_X_BACKEND', None),
+        # Wall-clock budget (seconds) for the X backend chain. Default 90; a
+        # grok call on a subscription account measured 150-170s, so pinning
+        # grok needs a larger budget to return the first call's posts. Read
+        # from the resolved config only (pipeline._x_chain_budget_seconds);
+        # blank/invalid/non-finite/non-positive falls back to 90, values above
+        # 240 clamp to 240 (the default-depth grok per-call ceiling).
+        ('LAST30DAYS_X_BUDGET_SECONDS', None),
         ('LAST30DAYS_REDDIT_BACKEND', None),
         ('LAST30DAYS_YOUTUBE_BACKEND', None),
+        ('LAST30DAYS_WEB_BACKEND', None),
         # Jobs lane: skip a job listing its site's robots.txt disallows.
         # job_boards.robots reads os.environ, so .env values are exported below.
         ('LAST30DAYS_JOBS_RESPECT_ROBOTS', None),
         # Keyless reddit.com token-bucket rate (req/sec). http.py reads it
         # from os.environ on each acquire, so .env values are exported below.
         ('LAST30DAYS_REDDIT_KEYLESS_RATE', None),
+        ('LAST30DAYS_REDDIT_CURL_FALLBACK', None),
         # Doctor cache freshness window in seconds (doctor --cached).
         ('LAST30DAYS_DOCTOR_TTL', None),
         # Per-source deadline (seconds) for doctor --probe live checks.
@@ -783,6 +845,9 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         # Deepline: one key for the person-run lanes (LinkedIn profile and
         # posts, name-to-profile lookup). Called directly, never proxied.
         ('DEEPLINE_API_KEY', None),
+        # treg: one key for the treg backend behind Amazon reviews, LinkedIn
+        # topic search, and LinkedIn person reads. Called directly, never proxied.
+        ('TREG_API_KEY', None),
         # Bright Data CLI. Optional: the CLI normally owns its own auth via
         # `brightdata login`, so this only matters for users who prefer an
         # explicit key in a `.env` file or the keychain. Registered here so
@@ -810,6 +875,10 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         # TikTok top comments from TikTok's public web endpoint (free, no key):
         # on (default) or off. Off puts comment calls back on ScrapeCreators.
         ('LAST30DAYS_TIKTOK_PUBLIC_COMMENTS', None),
+        # Optional overrides for news-rss-pp-cli (default: google,bing,local and
+        # the CLI's standard store path).
+        ('LAST30DAYS_NEWS_RSS_SOURCES', None),
+        ('LAST30DAYS_NEWS_RSS_DB', None),
         # Truthy -> disable Trustpilot's headless-Chrome WAF-cookie harvest in
         # automated contexts (cron/CI/eval). Read by trustpilot._harvest_allowed.
         ('LAST30DAYS_TRUSTPILOT_NO_BROWSER', None),
@@ -1057,6 +1126,7 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         'LAST30DAYS_YT_TRANSCRIPT_FAST_ATTEMPTS',
         'LAST30DAYS_YT_SEARCH_TIMEOUT',
         'LAST30DAYS_REDDIT_KEYLESS_RATE',
+        'LAST30DAYS_REDDIT_CURL_FALLBACK',
         'LAST30DAYS_YT_PLAYER_CLIENT',
         'LAST30DAYS_JOBS_RESPECT_ROBOTS',
         'SCRAPECREATORS_BASE_URL',
@@ -1332,7 +1402,7 @@ REDDIT_COOKIE_DOMAIN = ".reddit.com"
 REDDIT_COOKIE_NAMES = ("reddit_session",)
 # Setup's scan order for the Reddit login: Chrome first, then the rest.
 REDDIT_SETUP_BROWSERS = (
-    "chrome", "brave", "edge", "vivaldi", "opera", "arc", "dia", "chromium", "firefox", "safari",
+    "chrome", "brave", "edge", "vivaldi", "opera", "arc", "dia", "ardia", "chromium", "firefox", "safari",
 )
 
 
@@ -1410,7 +1480,7 @@ def reddit_session_gate(config: dict[str, Any]) -> tuple[bool, str]:
 def reddit_scrapecreators_primary(config: dict[str, Any]) -> bool:
     return bool(
         config.get("SCRAPECREATORS_API_KEY")
-        and (config.get(REDDIT_BACKEND_PIN_VAR) or "").lower() == "scrapecreators"
+        and (config.get(REDDIT_BACKEND_PIN_VAR) or "").strip().lower() == "scrapecreators"
     )
 
 
@@ -1453,7 +1523,7 @@ def read_reddit_session_cookie(
     return value, "ok"
 
 COOKIE_BROWSER_NAMES = (
-    "firefox", "safari", "chrome", "brave", "edge", "vivaldi", "opera", "arc", "dia", "chromium"
+    "firefox", "safari", "chrome", "brave", "edge", "vivaldi", "opera", "arc", "dia", "ardia", "chromium"
 )
 
 
@@ -1909,6 +1979,19 @@ def report_checklist_disabled(environ: Any = None) -> bool:
     source = os.environ if environ is None else environ
     return _truthy(source.get(NO_REPORT_CHECKLIST_VAR))
 
+
+# Set by the MCP wrapper when X_BEARER_TOKEN was explicitly configured in MCP
+# host config so xapi activates automatically when unpinned and no higher-
+# priority X backend (from env, .env, Keychain, or pass) is available.
+# Process environment only so a .env line cannot opt ambient tokens in.
+X_API_OPT_IN_VAR = 'LAST30DAYS_X_API_OPT_IN'
+
+
+def x_api_opt_in(environ: Any = None) -> bool:
+    """True when ``LAST30DAYS_X_API_OPT_IN`` allows fallback xapi selection."""
+    source = os.environ if environ is None else environ
+    return _truthy(source.get(X_API_OPT_IN_VAR))
+
 # Public routing definitions for the doctor/backend-descriptor layer
 # (lib/backends.py). These are aliases for knowledge this module already
 # owns — the declared X chain order and the pin/floor env var names — so
@@ -1918,6 +2001,21 @@ X_BACKEND_OPT_IN = _X_BACKEND_OPT_IN
 X_BACKEND_KNOWN = _X_BACKEND_KNOWN
 X_OFFICIAL = _X_OFFICIAL
 X_BACKEND_PIN_VAR = 'LAST30DAYS_X_BACKEND'
+WEB_BACKEND_PIN_VAR = 'LAST30DAYS_WEB_BACKEND'
+WEB_BACKEND_VALUES = ('auto', 'brave', 'exa', 'serper', 'parallel', 'parallel-mcp', 'keyless', 'none')
+
+
+def web_backend(config: dict[str, Any], requested: str | None = None) -> str:
+    """Resolve a per-run choice over the persistent web backend setting."""
+    raw = requested if requested is not None else config.get('_web_backend_override')
+    if raw is None:
+        raw = config.get(WEB_BACKEND_PIN_VAR) or 'auto'
+    value = raw.strip().lower() if isinstance(raw, str) else ''
+    if value not in WEB_BACKEND_VALUES:
+        raise ValueError(f"Invalid {WEB_BACKEND_PIN_VAR}: {raw!r}; expected one of {', '.join(WEB_BACKEND_VALUES)}")
+    return value
+
+
 REDDIT_BACKEND_PIN_VAR = 'LAST30DAYS_REDDIT_BACKEND'
 # `yt-dlp` keeps YouTube off ScrapeCreators while the key still serves other
 # sources (#1316). It is the only pin value; anything else means auto.
@@ -1988,10 +2086,11 @@ def x_backend_pin(config: dict[str, Any]) -> str:
 
 
 def x_policy(config: dict[str, Any]) -> XPolicy:
-    """Resolve the X policy from ``LAST30DAYS_HOST`` and the pin.
+    """Resolve the X policy from ``LAST30DAYS_HOST``, ``LAST30DAYS_X_API_OPT_IN``, and the pin.
 
     This is the ONLY place the Grok Bot host string is compared. It reads
-    just the host key, the pin, and the config dict: no platform, PATH, home
+    just the host key, the pin, the process-env ``LAST30DAYS_X_API_OPT_IN``
+    fallback signal, and the config dict: no platform, PATH, home
     directory, or agent env-var inspection (the same rule ``x_extras_enabled``
     follows), and nothing imported from ``lib``. The pin keeps its exclusive
     semantics on every host and may name any known backend; a ``bird`` pin
@@ -2000,10 +2099,13 @@ def x_policy(config: dict[str, Any]) -> XPolicy:
     host = str(config.get(X_HOST_VAR) or '').strip().lower()
     official_only = host == GROK_BOT_HOST
     pin = x_backend_pin(config)
+    auto_chain = _X_OFFICIAL if official_only else _X_BACKEND_ORDER
+    if not official_only and x_api_opt_in() and 'xapi' not in auto_chain:
+        auto_chain = auto_chain + ('xapi',)
     return XPolicy(
         host=host,
         official_only=official_only,
-        auto_chain=_X_OFFICIAL if official_only else _X_BACKEND_ORDER,
+        auto_chain=auto_chain,
         cookie_discovery=(not official_only) or pin == 'bird',
     )
 
@@ -2149,6 +2251,11 @@ def x_pending_browser_auth(config: dict[str, Any], local_only: bool = False) -> 
     # local_only (doctor/safe-diagnose) answers the xurl leg from the token
     # store instead of the live `xurl whoami` network call.
     if get_x_source(config, local_only=local_only):
+        return False
+    # An explicit pin to any backend other than bird forbids browser-cookie
+    # fallback: runtime x_backend_chain() will never select bird.
+    preferred = x_backend_pin(config)
+    if preferred in _X_BACKEND_KNOWN and preferred != 'bird':
         return False
     # Only meaningful in inspection modes that skip extraction; a real ``read``
     # run has already attempted extraction and must report its true state.
@@ -2345,6 +2452,15 @@ def shortform_discovery_sources(
     why the keyless floor is off there.
     """
     cfg = config or {}
+    selected = web_backend(cfg)
+    if selected == 'none':
+        return []
+    if selected != 'auto':
+        key = {'brave': 'BRAVE_API_KEY', 'exa': 'EXA_API_KEY',
+               'serper': 'SERPER_API_KEY', 'parallel': 'PARALLEL_API_KEY'}.get(selected)
+        if key and not cfg.get(key):
+            return []
+        return [selected]
     armed: list[str] = []
     if (cfg.get('LAST30DAYS_SEARXNG_URL') or '').strip():
         armed.append("SearXNG")
@@ -2372,10 +2488,10 @@ def is_shortform_oss_available(
     a discovery source: the keyless floor, or on a native-search host the
     host's own search through --shortform-urls.
     """
-    from . import youtube_yt
+    from . import shortform_envelope, youtube_yt
     if not youtube_yt.is_ytdlp_installed():
         return False
-    return bool(shortform_discovery_sources(config, kind))
+    return bool(shortform_envelope.from_config(config) or shortform_discovery_sources(config, kind))
 
 
 def is_tiktok_available(config: dict[str, Any]) -> bool:
@@ -2400,15 +2516,46 @@ def _parse_include_sources(config: dict[str, Any]) -> set[str]:
     return {s.strip().lower() for s in raw.split(',') if s.strip()}
 
 
+_EXCLUDE_SOURCE_ALIASES: dict[str, tuple[str, ...]] = {
+    'web': ('grounding',),
+    'grounding': ('web',),
+    'podcast': ('podcasts',),
+    'podcasts': ('podcast',),
+}
+
+
 def _parse_exclude_sources(config: dict[str, Any]) -> set[str]:
     """Parse EXCLUDE_SOURCES config value into a set of lowercase source names."""
     raw = config.get('EXCLUDE_SOURCES') or ''
-    return {s.strip().lower() for s in raw.split(',') if s.strip()}
+    return {s.strip().lower() for s in str(raw).split(',') if s.strip()}
 
 
 def exclude_sources(config: dict[str, Any]) -> set[str]:
-    """Public view of the parsed EXCLUDE_SOURCES set."""
-    return _parse_exclude_sources(config)
+    """Public view of EXCLUDE_SOURCES with canonical web/grounding alias parity."""
+    raw = _parse_exclude_sources(config)
+    expanded = set(raw)
+    for token in raw:
+        expanded.update(_EXCLUDE_SOURCE_ALIASES.get(token, ()))
+    return expanded
+
+
+def excluded_source_tokens(source: str, config: dict[str, Any]) -> list[str]:
+    """Return all configured EXCLUDE_SOURCES tokens matching ``source``."""
+    raw = _parse_exclude_sources(config)
+    key = (source or '').strip().lower()
+    tokens: list[str] = []
+    if key in raw:
+        tokens.append(key)
+    for alias in _EXCLUDE_SOURCE_ALIASES.get(key, ()):
+        if alias in raw and alias not in tokens:
+            tokens.append(alias)
+    return tokens
+
+
+def excluded_source_token(source: str, config: dict[str, Any]) -> str | None:
+    """Return the configured EXCLUDE_SOURCES token matching ``source``, or None."""
+    tokens = excluded_source_tokens(source, config)
+    return tokens[0] if tokens else None
 
 
 def include_sources(config: dict[str, Any]) -> set[str]:

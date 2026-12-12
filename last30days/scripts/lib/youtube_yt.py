@@ -82,7 +82,8 @@ def _add_transcript_fetch_stats(**counts: int) -> None:
 # Max words to keep from each transcript
 TRANSCRIPT_MAX_WORDS = 5000
 
-from . import bounded_get, dates, health, http, log, public_host, subproc
+from . import bounded_get, captions, cjk, dates, health, http, log, public_host, subproc
+from .normalize import select_text_comments
 from .query import infer_query_intent
 
 from .relevance import token_overlap_relevance as _compute_relevance
@@ -106,8 +107,8 @@ _ytdlp_slots = threading.Semaphore(_YTDLP_MAX_CONCURRENT)
 # every entity sub-run; cache hits avoid the redundant expensive --dump-json work.
 # Inflight coalescing prevents N concurrent identical searches from all missing
 # the cache and stampeding YouTube together.
-_search_cache: Dict[Tuple[str, int, str, str, Optional[str]], Dict[str, Any]] = {}
-_search_inflight: Dict[Tuple[str, int, str, str, Optional[str]], tuple[threading.Event, list]] = {}
+_search_cache: Dict[Tuple[str, int, str, str, Optional[str], Optional[str]], Dict[str, Any]] = {}
+_search_inflight: Dict[Tuple[str, int, str, str, Optional[str], Optional[str]], tuple[threading.Event, list]] = {}
 _search_cache_lock = threading.Lock()
 # Comments are enrichment, not core evidence: keep the budget tight so a slow
 # comment API can never dominate a run's wall clock (bounded to 3 videos).
@@ -141,16 +142,27 @@ def extract_transcript_highlights(
     specificity (numbers, proper nouns, topic relevance), and returns
     the top highlights.
     """
-    if not transcript:
+    if not transcript or max_words < 8:
         return []
 
-    sentences = re.split(r'(?<=[.!?])\s+', transcript)
+    ends = [
+        match.end() for match in re.finditer(r"[。！？]+[」』”’）]*|[.!?](?=\s)", transcript)
+    ]
+    boundaries = [0, *ends, len(transcript)]
+    sentences = [
+        sentence for start, end in zip(boundaries, boundaries[1:])
+        if (sentence := transcript[start:end].strip())
+    ]
 
     # Fallback for punctuation-free transcripts (common with auto-captions):
     # chunk into ~20-word segments so they pass the 8-to-max_words filter.
-    if len(sentences) <= 1 and len(transcript.split()) > max_words:
-        words = transcript.split()
-        sentences = [' '.join(words[i:i+20]) for i in range(0, len(words), 20)]
+    if len(sentences) == 1:
+        sentence = sentences[0]
+        spans = list(cjk.caption_word_spans(sentence))
+        if len(spans) > max_words:
+            chunk = min(20, max_words)
+            cuts = [0, *(start for start, _ in spans[chunk::chunk]), len(sentence)]
+            sentences = [sentence[a:b].strip() for a, b in zip(cuts, cuts[1:])]
 
     filler = [
         r"^(hey |hi |what's up|welcome back|in today's video|don't forget to)",
@@ -159,13 +171,15 @@ def extract_transcript_highlights(
         r"(thanks for watching|see you (next|in the)|bye)",
     ]
 
-    topic_words = [w.lower() for w in topic.lower().split() if len(w) > 2]
+    topic_words = [
+        w for w in topic.lower().split()
+        if len(w) > 2 or (len(w) == 2 and cjk.has_cjk(w))
+    ]
 
     candidates = []
     for sent in sentences:
         sent = sent.strip()
-        words = sent.split()
-        if len(words) < 8 or len(words) > max_words:
+        if not 8 <= sum(1 for _ in cjk.caption_word_spans(sent)) <= max_words:
             continue
         if any(re.search(p, sent, re.IGNORECASE) for p in filler):
             continue
@@ -335,6 +349,17 @@ def _youtube_block_scope() -> Iterator["_YouTubeBlock"]:
         _youtube_block.reset(token)
 
 
+@contextlib.contextmanager
+def isolated_youtube_block_scope() -> Iterator["_YouTubeBlock"]:
+    """Always own a fresh yt-dlp block flag isolated from any outer YouTube scope."""
+    block = _YouTubeBlock()
+    token = _youtube_block.set(block)
+    try:
+        yield block
+    finally:
+        _youtube_block.reset(token)
+
+
 def _note_youtube_block(detail: str) -> None:
     block = _youtube_block.get()
     if block is not None:
@@ -479,7 +504,7 @@ def _run_ytdlp(
 
 
 def _claim_search_slot(
-    cache_key: Tuple[str, int, str, str, Optional[str]],
+    cache_key: Tuple[str, int, str, str, Optional[str], Optional[str]],
 ) -> tuple[Optional[Dict[str, Any]], Optional[threading.Event], Optional[list], bool]:
     """Return ``(cached, event, slot, is_leader)`` for search coalesce.
 
@@ -501,7 +526,7 @@ def _claim_search_slot(
 
 
 def _finish_search_slot(
-    cache_key: Tuple[str, int, str, str, Optional[str]],
+    cache_key: Tuple[str, int, str, str, Optional[str], Optional[str]],
     payload: Dict[str, Any],
     *,
     event: threading.Event,
@@ -565,6 +590,21 @@ def classify_run_failure(detail: str) -> str:
     return http.classify_failure(message=detail)
 
 
+_ssh_host_override: contextvars.ContextVar[Optional[str]] = (
+    contextvars.ContextVar("youtube_ssh_host_override", default=None)
+)
+
+
+@contextlib.contextmanager
+def ssh_host_scope(host: Optional[str]) -> Iterator[None]:
+    """Scope a config-supplied LAST30DAYS_YOUTUBE_SSH_HOST to this call tree."""
+    token = _ssh_host_override.set(host)
+    try:
+        yield
+    finally:
+        _ssh_host_override.reset(token)
+
+
 def is_ytdlp_installed() -> bool:
     """Check if yt-dlp is available locally, or if SSH routing is configured.
 
@@ -608,7 +648,10 @@ def _ytdlp_ssh_host() -> Optional[str]:
         set -a; source ~/.config/last30days/.env; set +a
         python3 last30days.py "..."
     """
-    host = os.environ.get("LAST30DAYS_YOUTUBE_SSH_HOST", "").strip()
+    if "LAST30DAYS_YOUTUBE_SSH_HOST" in os.environ:
+        host = os.environ.get("LAST30DAYS_YOUTUBE_SSH_HOST", "").strip()
+    else:
+        host = str(_ssh_host_override.get() or "").strip()
     if not host:
         return None
     if not _SSH_HOST_ALIAS_RE.match(host):
@@ -980,7 +1023,8 @@ def search_youtube(
 
     count = DEPTH_CONFIG.get(depth, DEPTH_CONFIG["default"])
     core_topic = _extract_core_subject(topic)
-    cache_key = (core_topic, count, from_date, to_date, freshness_mode)
+    ssh_host = _ytdlp_ssh_host()
+    cache_key = (core_topic, count, from_date, to_date, freshness_mode, ssh_host)
     timeout = _search_timeout()
 
     cached, event, slot, is_leader = _claim_search_slot(cache_key)
@@ -1011,7 +1055,6 @@ def search_youtube(
         "--no-download",
     ]
     cmd = _wrap_ytdlp_cmd(cmd)
-    ssh_host = _ytdlp_ssh_host()
 
     published: Dict[str, Any] | None = None
     try:
@@ -1097,26 +1140,9 @@ def search_youtube(
             _publish({"items": [], "error": "YouTube search failed"})
 
 
-def _clean_vtt(vtt_text: str) -> str:
-    """Convert VTT subtitle format to clean plaintext."""
-    # Strip VTT header
-    text = re.sub(r'^WEBVTT.*?\n\n', '', vtt_text, flags=re.DOTALL)
-    # Strip timestamps
-    text = re.sub(r'\d{2}:\d{2}:\d{2}\.\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}\.\d{3}.*\n', '', text)
-    # Strip position/alignment tags
-    text = re.sub(r'<[^>]+>', '', text)
-    # Strip cue numbers
-    text = re.sub(r'^\d+\s*$', '', text, flags=re.MULTILINE)
-    # Deduplicate overlapping lines
-    lines = text.strip().split('\n')
-    seen = set()
-    unique = []
-    for line in lines:
-        stripped = line.strip()
-        if stripped and stripped not in seen:
-            seen.add(stripped)
-            unique.append(stripped)
-    return re.sub(r'\s+', ' ', ' '.join(unique)).strip()
+def _clean_vtt(vtt_text: str | None) -> str:
+    """Read YouTube captions and deduplicate its overlapping subtitle lines."""
+    return captions.transcript_text(vtt_text, dedupe_lines=True)
 
 
 _YT_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -1741,7 +1767,8 @@ def fetch_transcript(
     if not _is_valid_video_id(video_id):
         _log(f"Refused invalid YouTube video_id: {video_id!r}")
         return None
-    raw_vtt = None
+    transcript = ""
+    try_direct = False
     skip_ytdlp = False
     ssh_host = _ytdlp_ssh_host()
     # A bot-check or 429 already happened in this search. More yt-dlp calls
@@ -1761,12 +1788,13 @@ def fetch_transcript(
         except _YtdlpBlocked:
             skip_ytdlp = True
         else:
-            if not raw_vtt:
+            transcript = _clean_vtt(raw_vtt)
+            if not transcript:
                 if token and _youtube_transcripts_blocked():
                     skip_ytdlp = True
                 else:
                     _log(f"SSH yt-dlp transcript failed for {video_id}, trying direct HTTP fallback")
-                    raw_vtt = _fetch_transcript_direct(video_id, status=status)
+                    try_direct = True
     elif is_ytdlp_installed():
         try:
             raw_vtt = _fetch_transcript_ytdlp(
@@ -1775,7 +1803,8 @@ def fetch_transcript(
         except _YtdlpBlocked:
             skip_ytdlp = True
         else:
-            if not raw_vtt:
+            transcript = _clean_vtt(raw_vtt)
+            if not transcript:
                 ytdlp_error = (status or {}).get("ytdlp_error")
                 if ytdlp_error:
                     # Hard failure (429 / bot-gate / timeout). The direct-HTTP
@@ -1787,10 +1816,10 @@ def fetch_transcript(
                     _log(f"Transcript fetch failed for {video_id}: {ytdlp_error}")
                 else:
                     _log(f"yt-dlp found no captions for {video_id}, trying direct HTTP fallback")
-                    raw_vtt = _fetch_transcript_direct(video_id, status=status)
+                    try_direct = True
     else:
         _log("yt-dlp not installed, using direct HTTP transcript fetch")
-        raw_vtt = _fetch_transcript_direct(video_id, status=status)
+        try_direct = True
 
     if skip_ytdlp:
         _log(
@@ -1798,13 +1827,10 @@ def fetch_transcript(
             f"bot-check or rate limit"
         )
 
-    if raw_vtt:
-        transcript = _clean_vtt(raw_vtt)
-        # Truncate to max words
-        words = transcript.split()
-        if len(words) > TRANSCRIPT_MAX_WORDS:
-            transcript = ' '.join(words[:TRANSCRIPT_MAX_WORDS]) + '...'
-        return transcript if transcript else None
+    if try_direct:
+        transcript = _clean_vtt(_fetch_transcript_direct(video_id, status=status))
+    if transcript:
+        return captions.limit_words(transcript, TRANSCRIPT_MAX_WORDS)
 
     # Keyless cascade produced nothing. When a ScrapeCreators key is present and
     # the video was not proven caption-less, fall back to the SC transcript
@@ -2309,7 +2335,12 @@ def _ytdlp_comments_result(
     """
     if not _is_valid_video_id(video_id) or not is_ytdlp_installed():
         return [], False
+    if max_comments <= 0:
+        return [], True
 
+    # Request top-level parents only (0 replies, 0 replies per thread) with a
+    # small buffer so empty-text entries do not starve the requested cap.
+    fetch_cap = max_comments + 2
     cmd = _wrap_ytdlp_cmd([
         "yt-dlp",
         "--write-comments",
@@ -2319,7 +2350,7 @@ def _ytdlp_comments_result(
         "--ignore-config",
         "--no-cookies-from-browser",
         "--extractor-args",
-        f"youtube:comment_sort=top;max_comments={max_comments},all,{max_comments}",
+        f"youtube:comment_sort=top;max_comments={fetch_cap},{fetch_cap},0,0",
         "--",
         _youtube_watch_url(video_id),
     ])
@@ -2340,10 +2371,28 @@ def _ytdlp_comments_result(
         _log(f"yt-dlp comment JSON parse failed for {video_id}: {exc}")
         return [], False
 
+    if not isinstance(payload, dict):
+        _log(f"yt-dlp comment JSON payload was not an object for {video_id}")
+        return [], False
+
+    raw_comments = payload.get("comments")
+    if not isinstance(raw_comments, list):
+        raw_comments = []
+
     channel_id = str(payload.get("channel_id") or "")
     comments = []
-    for c in (payload.get("comments") or [])[:max_comments]:
-        text = c.get("text") or ""
+    for c in raw_comments:
+        if len(comments) >= max_comments:
+            break
+        if not isinstance(c, dict):
+            continue
+        parent = c.get("parent")
+        if parent not in (None, "", "root"):
+            continue
+        raw_text = c.get("text")
+        if not isinstance(raw_text, str):
+            continue
+        text = raw_text.strip()
         if not text:
             continue
         comment = {
@@ -2423,12 +2472,9 @@ def _fetch_video_comments(
         _log(f"Comment fetch error for {video_id}: {exc}")
         return []
 
-    raw_comments = data.get("comments", data.get("data", []))
+    raw_comments = data.get("comments", data.get("data")) if isinstance(data, dict) else None
     comments = []
-    for c in raw_comments[:max_comments]:
-        text = c.get("text") or c.get("body") or c.get("content", "")
-        if not text:
-            continue
+    for c, text in select_text_comments(raw_comments, max_comments, text_keys=("text", "body", "content")):
 
         # SC returns author as {"name": "@handle", ...}; legacy mocks may pass a string.
         author = c.get("author") or c.get("author_name", "")
@@ -2661,21 +2707,6 @@ def _sc_youtube_search(keyword: str, token: str) -> List[Dict[str, Any]]:
         return []
 
 
-def _sc_segment_text(seg: Any) -> str:
-    """Extract caption text from a ScrapeCreators transcript segment.
-
-    The transcript endpoint returns a list of segment dicts
-    (``{text, startMs, endMs}``); older/simpler shapes return plain strings.
-    Pull the ``text`` field for dicts so segment metadata is not stringified
-    into the output (``{'text': ...}`` garbage).
-    """
-    if isinstance(seg, dict):
-        # `or ""` (not a get default): a present-but-null `text` returns None,
-        # which would stringify to the literal "None" for silent/music segments.
-        return str(seg.get("text") or "")
-    return str(seg)
-
-
 def _warn_low_sc_credits(data: Dict[str, Any]) -> None:
     """Surface a low-credit warning from a ScrapeCreators response, if present."""
     credits = data.get("credits_remaining")
@@ -2737,24 +2768,13 @@ def _sc_fetch_transcript(video_id: str, token: str) -> Optional[str]:
 
         _warn_low_sc_credits(data)
 
-        transcript = data.get("transcript")
-        if isinstance(transcript, list):
-            transcript = " ".join(_sc_segment_text(seg) for seg in transcript).strip()
-        if not isinstance(transcript, str):
-            transcript = None
-            continue
-        transcript = _clean_vtt(transcript)
+        transcript = captions.transcript_text(data.get("transcript"), dedupe_lines=True)
         if transcript:
             break
     if not transcript:
         return None
 
-    # Truncate to max words
-    words = transcript.split()
-    if len(words) > TRANSCRIPT_MAX_WORDS:
-        transcript = " ".join(words[:TRANSCRIPT_MAX_WORDS]) + "..."
-
-    return transcript if transcript else None
+    return captions.limit_words(transcript, TRANSCRIPT_MAX_WORDS)
 
 
 # Backward-compat alias: internal call sites predate the public name.

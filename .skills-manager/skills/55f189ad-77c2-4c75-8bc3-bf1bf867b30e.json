@@ -5,8 +5,7 @@
   "path_key": "competitive-analysis",
   "enabled": true,
   "tags": [
-    "分析方法类",
-    "竞品分析"
+    "深度战略竞品分析"
   ],
   "source": {
     "type": "local",

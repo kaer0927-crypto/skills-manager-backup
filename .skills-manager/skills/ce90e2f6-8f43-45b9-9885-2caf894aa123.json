@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "ce90e2f6-8f43-45b9-9885-2caf894aa123",
+  "path": "ribao",
+  "path_key": "ribao",
+  "enabled": true,
+  "tags": [
+    "易迅通日报"
+  ],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}

@@ -4,7 +4,9 @@
   "path": "inversion",
   "path_key": "inversion",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "逆向法排雷防护"
+  ],
   "source": {
     "type": "git",
     "ref": "https://github.com/LearnPrompt/laoyeye",

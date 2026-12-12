@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "b8a57684-ca36-4067-8c75-4306813d2836",
+  "path": "gongshi",
+  "path_key": "gongshi",
+  "enabled": true,
+  "tags": [
+    "工时自动化录入"
+  ],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}

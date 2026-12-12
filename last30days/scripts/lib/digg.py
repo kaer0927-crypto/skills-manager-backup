@@ -189,7 +189,7 @@ _all_topic_search_lock = threading.Lock()
 
 # Strict allowlist for upstream Digg cluster IDs (short slugs and UUIDs).
 # Must start with an alphanumeric character so IDs can never be option-shaped
-# or inject path segments / query strings into https://di.gg/ai/{id}.
+# or inject path segments / query strings into https://digg.com/ai/{id}.
 _CLUSTER_ID_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 _KNOWN_SEARCH_FLAGS = frozenset({"--topic", "--since", "--agent", "--limit", "--sort"})
 _UNKNOWN_FLAG_RE = re.compile(r"unknown flag:\s*(--[a-z0-9-]+)", re.IGNORECASE)
@@ -261,19 +261,22 @@ def _parse_first_post_age(age: Optional[str], today: Optional[datetime] = None) 
 
     base = today or _today()
 
+    # The feed's count is unbounded and timedelta raises OverflowError past
+    # ~10^9 days, which would abort the whole Digg source. Cap each unit at the
+    # largest count still inside the 30-day window before doing the arithmetic.
+    unit_caps = {"h": 30 * 24, "d": 30, "w": 30 // 7, "m": 1}
+    cap = unit_caps.get(unit)
+    if cap is None or amount > cap:
+        return None
+
     if unit == "h":
         delta = timedelta(hours=amount)
     elif unit == "d":
         delta = timedelta(days=amount)
     elif unit == "w":
         delta = timedelta(weeks=amount)
-    elif unit == "m":
+    else:  # unit == "m"
         delta = timedelta(days=amount * 30)
-    else:
-        return None
-
-    if delta > timedelta(days=30):
-        return None
 
     point = base - delta
     return point.date().isoformat()
@@ -765,7 +768,7 @@ def is_upgrade_note(detail: Optional[str]) -> bool:
 def _build_url(cluster_url_id: str) -> str:
     if not _is_valid_cluster_id(cluster_url_id):
         raise ValueError(f"invalid Digg cluster_url_id: {cluster_url_id!r}")
-    return f"https://di.gg/ai/{cluster_url_id}"
+    return f"https://digg.com/ai/{cluster_url_id}"
 
 
 def _rank_score(rank: Optional[int]) -> float:
@@ -870,7 +873,7 @@ def parse_digg_response(
     A result carrying ``url`` comes from the all-topic search: its link,
     date and engagement are read from the story itself. Any other result
     is a digg-pp-cli 2026.10.x cluster and keeps the older path, with a
-    ``di.gg/ai`` link and a date derived from ``firstPostAge``.
+    ``digg.com/ai`` link and a date derived from ``firstPostAge``.
 
     Args:
         response: payload from ``search_digg``.
@@ -1024,7 +1027,13 @@ def _parse_post(raw_post: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
-def fetch_top_posts(cluster_url_id: str, posts_per: int = POSTS_PER_CLUSTER) -> List[Dict[str, Any]]:
+def fetch_top_posts(
+    cluster_url_id: str,
+    posts_per: int = POSTS_PER_CLUSTER,
+    *,
+    deadline: Optional[float] = None,
+    cancel: Optional[threading.Event] = None,
+) -> List[Dict[str, Any]]:
     """Fetch top-ranked X posts attached to a cluster.
 
     Returns an empty list on any failure (timeout, missing cluster, JSON
@@ -1032,12 +1041,20 @@ def fetch_top_posts(cluster_url_id: str, posts_per: int = POSTS_PER_CLUSTER) -> 
     """
     if posts_per <= 0:
         return []
+    if cancel is not None and cancel.is_set():
+        return []
+    timeout: float = POSTS_TIMEOUT
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return []
+        timeout = min(timeout, remaining)
     cleaned_id = str(cluster_url_id or "").strip()
     if not _is_valid_cluster_id(cleaned_id):
         _log(f"skipping posts fetch for invalid cluster_url_id: {cluster_url_id!r}")
         return []
     cmd = _build_posts_args(cleaned_id, posts_per)
-    response = _run_cli(cmd, timeout=POSTS_TIMEOUT)
+    response = _run_cli(cmd, timeout=timeout, deadline=deadline, cancel=cancel)
     raw = response.get("results") or []
     out: List[Dict[str, Any]] = []
     for entry in raw:
@@ -1079,7 +1096,14 @@ def enrich_with_top_posts(
     return items
 
 
-def enrich_source_items(items: list, top_k: int = 3, posts_per: int = POSTS_PER_CLUSTER) -> list:
+def enrich_source_items(
+    items: list,
+    top_k: int = 3,
+    posts_per: int = POSTS_PER_CLUSTER,
+    *,
+    deadline: Optional[float] = None,
+    cancel: Optional[threading.Event] = None,
+) -> list:
     """Attach top X posts to the first ``top_k`` SourceItems that survived dedupe.
 
     Reads ``metadata['clusterUrlId']`` and writes ``metadata['posts']`` in
@@ -1094,6 +1118,10 @@ def enrich_source_items(items: list, top_k: int = 3, posts_per: int = POSTS_PER_
     enriched = 0
     for item in items:
         if enriched >= top_k:
+            break
+        if cancel is not None and cancel.is_set():
+            break
+        if deadline is not None and time.monotonic() >= deadline:
             break
         if getattr(item, "source", None) != "digg":
             continue
@@ -1110,7 +1138,12 @@ def enrich_source_items(items: list, top_k: int = 3, posts_per: int = POSTS_PER_
         cluster_url_id = metadata.get("clusterUrlId") or item.item_id
         if not cluster_url_id:
             continue
-        posts = fetch_top_posts(str(cluster_url_id), posts_per=posts_per)
+        if deadline is not None or cancel is not None:
+            posts = fetch_top_posts(
+                str(cluster_url_id), posts_per=posts_per, deadline=deadline, cancel=cancel,
+            )
+        else:
+            posts = fetch_top_posts(str(cluster_url_id), posts_per=posts_per)
         if posts:
             metadata["posts"] = posts
             enriched += 1
