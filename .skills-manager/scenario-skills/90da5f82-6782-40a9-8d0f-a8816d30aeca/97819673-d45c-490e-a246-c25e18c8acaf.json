@@ -4,6 +4,7 @@
   "skill_id": "97819673-d45c-490e-a246-c25e18c8acaf",
   "sort_order": 8,
   "tools": {
+    "agent": true,
     "antigravity": true,
     "augment": true,
     "cherry_studio": true,
