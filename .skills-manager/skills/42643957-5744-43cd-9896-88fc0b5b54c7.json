@@ -4,7 +4,9 @@
   "path": "extract-taste",
   "path_key": "extract-taste",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "提取风格"
+  ],
   "source": {
     "type": "skillssh",
     "ref": "ibelick/skills/extract-taste",
