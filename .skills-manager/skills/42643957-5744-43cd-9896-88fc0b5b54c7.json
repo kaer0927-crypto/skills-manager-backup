@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "skill_id": "42643957-5744-43cd-9896-88fc0b5b54c7",
+  "path": "extract-taste",
+  "path_key": "extract-taste",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "skillssh",
+    "ref": "ibelick/skills/extract-taste",
+    "subpath": "skills/extract-taste",
+    "branch": null
+  }
+}
