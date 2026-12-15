@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "6f3e65fb-fbdc-4f96-be65-d3bf3fc1d123",
+  "path": "blast-radius",
+  "path_key": "blast-radius",
+  "enabled": true,
+  "tags": [
+    "改一个字段担心连带破坏别处"
+  ],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/cursor/plugins/tree/main/pstack/skills",
+    "subpath": "pstack/skills/blast-radius",
+    "branch": "main"
+  }
+}

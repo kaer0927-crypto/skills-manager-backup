@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "90554759-e4c9-4319-85d0-0624b3dd3a46",
+  "path": "sharpen",
+  "path_key": "sharpen",
+  "enabled": true,
+  "tags": [
+    "不会说术语时用"
+  ],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/cursor/plugins/tree/main/pstack/skills",
+    "subpath": "pstack/skills/sharpen",
+    "branch": "main"
+  }
+}
