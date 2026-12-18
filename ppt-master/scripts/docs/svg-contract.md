@@ -275,15 +275,16 @@ than byte-identical OOXML.
 
 ## §1.5 Authored native PowerPoint presets — machine contract
 
-Selection behavior lives in
-[`native-shape-authoring.md`](../../references/native-shape-authoring.md);
-this section owns the machine contract of the compact canonical fragment that
-`preset_shape_svg.py` prints.
+For contour selection see
+[`native-shape-authoring.md`](../../references/native-shape-authoring.md).
+`preset_shape_svg.py` and `diagram_fragment_svg.py` both use
+`render_preset_shape_fragment()` to emit each compact canonical preset.
 
 | Metadata / structure | Required behavior |
 |---|---|
 | `data-pptx-authoring="preset"` | Appears once on the logical `<g>`; distinguishes strict project authoring from legacy/imported metadata. |
-| `data-pptx-object` | `shape` or `connector`; connector-family presets must use `connector`, and `connector` must use a connector-family preset. Authored connectors require `fill="none"` plus a visible stroke and export as unconnected `p:cxnSp`. |
+| `data-pptx-object` | Use `connector` for connector-family presets and `shape` for all other presets. Authored connectors require `fill="none"` plus a visible stroke. By default they export as unconnected `p:cxnSp`. |
+| `data-pptx-fixed-route="1"` | Optional on `bentConnector*` presets only. The logical group and expanded carrier must agree. Export uses a native `p:sp` with the same `a:prstGeom` to lock the explicit bend guides and prevent connector rerouting. |
 | `data-pptx-prst`, `data-pptx-frame`, `data-pptx-av-*` | Generated together from the locked registry and written once on the logical group. The frame is the helper's exact four-part, space-separated ordinary-decimal spelling and remains authoritative even when visible path bounds differ; commas, scientific notation, leading `+`, and redundant decimal spellings are rejected. `preset_shape_svg.py` also accepts human adjustment units (`<num>deg` = `60000/deg`, `<num>%` = `1000/pct`, unclamped for presets such as `teardrop` that accept `>100%`), `--rotate` / batch `"rotate"` (emits center `transform="rotate(deg cx cy)"`), and `--as-clip-path` / batch `"as_clip_path": true` (emits a `<defs>`-ready single-contour `<clipPath>` with any rotation baked into the path and rejects connectors, paint/filter flags, multi-layer/hole presets, or out-of-frame contours). |
 | Local `fill` / `stroke` plus supported paint attributes | Base paint is written once on the group; a visible stroke also carries an explicit width. Canonical page/template authoring keeps channel paint local. Compatible ancestor paint/opacity may compose under the general SVG rules and receives a recommendation warning. |
 | Miter limit | `--stroke-miterlimit` or batch `stroke_miterlimit` uses §6.6. Requires a stroke and is unavailable in clip mode. |
@@ -291,6 +292,7 @@ this section owns the machine contract of the compact canonical fragment that
 | Optional direct `filter="url(#id)"` | Shape presets only: the helper writes one exact local reference to a direct `svg-effects.md` §6.4 filter definition. It compiles once on the complete native shape; connector presets, inline style, ordinary group filters, and child-path filters remain unsupported. |
 | Ordered direct `<path>` children | Browser-visible registry layers only. Each child carries its required paint overrides and any §1.1 line ends on the open stroke. Keep labels and decorations outside the atomic group. |
 | No carrier / wrapper / fingerprint | `data-pptx-part`, hidden geometry carriers, preview wrappers, and `data-pptx-preview-sha256` belong to expanded import/compatibility transport, not canonical project authoring. |
+| Inline `data-pptx-preset` shorthand (`preset_shape_svg.py expand`) | Empty SVG-namespace `<rect data-pptx-preset="..."/>` (shapes/connectors) and `<clipPath id="..." data-pptx-preset="..." data-pptx-frame="..."/>` (single-contour image clips) expand idempotently in place via `preset_shape_svg.py expand <path>` using namespace-aware Expat raw-byte span replacement (preserving CRLF/LF line endings, comments, and editor annotation metadata, with cooperative cross-process locking, source-digest checks, and symlink/junction guards). Live Preview (`svg_editor/server.py`) expands shorthands in memory for immediate rendering, binds snapshots to source digests (`409` on drift across edit, annotate, delete, undo, replay, and save-all), skips generated atomic child paths during temp-ID assignment, and protects atomic preset layers from destructive direct edits. Unexpanded shorthands are rejected across `svg_quality_checker.py` (including roundtrip and `icons/`), `shape_boolean_svg.py`, `stamp_native_fallbacks.py`, `finalize_svg.py`, and `svg_to_pptx.py` (including post-resource injection and nested SVG images). Authored presets and shorthands are disallowed inside `icons/` and local `<use>`-referenced `<symbol>`/`<g>` subtrees, and must be expanded before `stamp_native_fallbacks.py --write`. |
 
 Template ownership metadata is orthogonal to preset geometry. After inserting
 the complete helper output, `create-template` may add only the registered
