@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "63a3e516-fc53-4f2a-b113-7833ef0eade0",
+  "path": "zhoubao",
+  "path_key": "zhoubao",
+  "enabled": true,
+  "tags": [
+    "易迅通周报"
+  ],
+  "source": {
+    "type": "import",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}
