@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "c169fc3b-ee39-4ece-aa35-5f986cd56079",
+  "path": "show-me-your-work",
+  "path_key": "show-me-your-work",
+  "enabled": true,
+  "tags": [
+    "交付看实证、可判真假"
+  ],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/cursor/plugins/tree/main/pstack/skills",
+    "subpath": "pstack/skills/show-me-your-work",
+    "branch": "main"
+  }
+}

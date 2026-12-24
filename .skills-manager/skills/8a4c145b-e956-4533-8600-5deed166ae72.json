@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill_id": "8a4c145b-e956-4533-8600-5deed166ae72",
+  "path": "reframe",
+  "path_key": "reframe",
+  "enabled": true,
+  "tags": [
+    "知道要做东西但说不清属于什么问题"
+  ],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/cursor/plugins/tree/main/pstack/skills",
+    "subpath": "pstack/skills/reframe",
+    "branch": "main"
+  }
+}
