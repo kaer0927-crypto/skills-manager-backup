@@ -4,7 +4,9 @@
   "path": "animation-director",
   "path_key": "animation-director",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "二维/定格/实验通用动画导演"
+  ],
   "source": {
     "type": "git",
     "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
