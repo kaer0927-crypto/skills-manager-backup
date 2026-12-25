@@ -29,18 +29,20 @@ Common patterns:
 **Store these variables:**
 - `TOPIC = [extracted topic]`
 - `TARGET_TOOL = [extracted tool, or "unknown" if not specified]`
-- `QUERY_TYPE = [RECOMMENDATIONS | NEWS | HOW-TO | COMPARISON | GENERAL]`
+- `QUERY_TYPE = [PROMPTING | RECOMMENDATIONS | NEWS | COMPARISON | GENERAL]`
 - `REGISTER = [default | exec | dev | creator | eli5]` from an explicit `--register` argument, otherwise `LAST30DAYS_REGISTER`, otherwise `default`. A legacy `ELI5_MODE=true` config means `eli5` when no register was selected. Register words are controls, not part of TOPIC.
 - `TOPIC_A = [first item]` (only if COMPARISON)
 - `TOPIC_B = [second item]` (only if COMPARISON)
 
-**Confirm the topic with a branded, truthful message. Build ACTIVE_SOURCES_LIST from the engine's own source diagnostic — do NOT infer availability by checking env vars or `.env`.** The engine resolves credentials at runtime from several places (process environment, `.env`, macOS Keychain, etc.), so a config-file check under-reports sources whose key is not written literally in `.env`. Run the engine's `--diagnose` and read its result:
+**Confirm the topic with a branded, truthful message. Build ACTIVE_SOURCES_LIST from the engine's own source diagnostic — do NOT infer availability by checking env vars or `.env`.** Run `--diagnose` to include runtime credentials such as macOS Keychain entries.
 
 ```bash
 "${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" --diagnose --include-research-backend
 ```
 
 `--include-research-backend` adds `research_backend` (`hosted` or `local`) to the diagnostic JSON. Include any requested `--corpus`, `--deep-research`, and `--perplexity-search-type` flags to account for local routing.
+
+If its stderr prints `treg-disclosure-pending`, read the setup-wizard reference's **treg offer** and ask its existing-key question once before research. After an accepted answer, rerun the diagnosis above and use its fresh output.
 
 ### Hosted API route
 
@@ -52,7 +54,7 @@ For a supported hosted request, announce the hosted backend without listing loca
 
 ### Local engine route
 
-`--diagnose` prints JSON. `ACTIVE_SOURCES_LIST` is its `available_sources` array — the engine's authoritative source set, computed after credential resolution. Map the tokens to display names: `reddit`→Reddit, `hackernews`→Hacker News, `polymarket`→Polymarket, `github`→GitHub, `digg`→Digg, `x`→X, `youtube`→YouTube, `podcasts`→Podcasts, `tiktok`→TikTok, `instagram`→Instagram, `threads`→Threads, `pinterest`→Pinterest, `linkedin`→LinkedIn, `bluesky`→Bluesky, `perplexity`→Perplexity, `grounding`→Web, `jobs`→Jobs, `meta_ads`→Meta Ads, `corpus`→Your files, `dripstack`→DripStack, `v2ex`→V2EX, `juejin`→Juejin.
+Use the `--diagnose` JSON `available_sources` array as `ACTIVE_SOURCES_LIST`. Display names in token order using Reddit, Hacker News, Polymarket, GitHub, Digg, Trendshift, X, YouTube, Podcasts, TikTok, Instagram, Threads, Pinterest, LinkedIn, Bluesky, Perplexity, Web (`grounding`), Jobs, Meta Ads, Your files (`corpus`), DripStack, V2EX, Juejin, `fxmacrodata`→FXMacroData, Bilibili, Douyin, Weibo and Zhihu.
 
 - If EXCLUDE_SOURCES is set (comma-separated, case-insensitive): drop any matching source from ACTIVE_SOURCES_LIST before displaying
 
@@ -68,7 +70,7 @@ For a supported hosted request, announce the hosted backend without listing loca
 
 **Reddit backend pin:** Reddit defaults to the free keyless backend. With `SCRAPECREATORS_API_KEY`, ScrapeCreators Reddit **search** backfills when the free path returns **fewer than 5 items** (at most one backfill per distinct query, date window and subreddit set per run, roughly 10 API calls at default depth). To avoid that spend, suggest `LAST30DAYS_REDDIT_SC_MIN_ITEMS=0` (backfill only when the free path returns nothing; any other `<N>` backfills below N). If public Reddit is shallow, bot-gated, or missing nested comments, suggest `LAST30DAYS_REDDIT_BACKEND=scrapecreators` with the key to make ScrapeCreators primary, free path as fallback. Do not set these automatically for normal runs.
 
-**Doctor health check:** When the user asks for a health check ("is X working?", "why is a source missing?", "what's broken?", "did setup work?"), run `"${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" doctor` (append `--json` for the machine contract) and relay the audit and fix prescriptions. `doctor` renders a **four-state audit** - **WORKING** (verified this run/last run or keyless-always-on), **TURNED ON - UNVERIFIED** (configured/opted-in but no run evidence), **NOT WORKING** (configured but failing, or the last run errored), **COULD BE ON** (available, not yet configured) - one line per source, plus a **CLI-health** block for sources that need a downloaded binary and indented **backup/comment** sub-lanes. Two on-demand modes: `doctor --postmortem` reads the last run's `last-report.json` and reports what actually broke per source (Failed/Partial/Succeeded with fix hints) - reach for it right after a run that returned less than expected; `doctor --probe` runs a **bounded** live test (free HTTP + keyless CLI sources only; credit-gated sources are never probed) to verify WORKING instead of guessing, and the same bounded probe auto-fires on a plain `doctor` when there is no fresh run. Per-source probe deadline is `LAST30DAYS_DOCTOR_PROBE_TIMEOUT` (default 10s). **MANDATORY standing rule.** Before research that depends on login-backed sources (X via cookies, Reddit's ScrapeCreators backfill), consult `doctor --cached --json` — it serves the report cached at `~/.config/last30days/doctor-cache.json` within its TTL (`LAST30DAYS_DOCTOR_TTL` seconds, default 900) for the cost of one file read. Re-run live `doctor` only when the cache is stale or the previous run reported a degraded login-backed source. When X is in ACTIVE_SOURCES_LIST, announce its predicted backend from the report's `sources.x.active_backend` (e.g. "X will use: bird") in the pre-research status line.
+**Doctor health check:** When the user asks for a health check ("is X working?", "why is a source missing?", "what's broken?", "did setup work?"), run `"${LAST30DAYS_PYTHON}" "${SKILL_DIR}/scripts/last30days.py" doctor` (append `--json` for the machine contract) and relay the audit and fix prescriptions. `doctor` renders a four-state audit (WORKING, TURNED ON - UNVERIFIED, NOT WORKING, COULD BE ON), one line per source, plus CLI health and backup/comment sub-lanes. `doctor --postmortem` reports what broke in the last run; use it right after a run that returned less than expected. `doctor --probe` runs a bounded live test of free and keyless sources (never credit-gated ones); a plain `doctor` auto-probes when there is no fresh run. **MANDATORY standing rule.** Before research that depends on login-backed sources (X via cookies, Reddit's ScrapeCreators backfill), consult `doctor --cached --json` — it serves the report cached at `~/.config/last30days/doctor-cache.json` within its TTL (`LAST30DAYS_DOCTOR_TTL` seconds, default 900) for the cost of one file read. Re-run live `doctor` only when the cache is stale or the previous run reported a degraded login-backed source. When X is in ACTIVE_SOURCES_LIST, announce its predicted backend from the report's `sources.x.active_backend` (e.g. "X will use: bird") in the pre-research status line.
 
 When a repair is requested or doctor indicates a host-specific repair, return to the root **Source repair requested or indicated by doctor** gate and read `references/setup-wizard.md` in full before giving the applicable repair procedure or acting. A doctor result is not authorization to install tools, launch a browser, read cookies, or change configuration; follow the repair entry's consent and host restrictions. For a health-check-only request, relay the audit and repair guidance, then stop; do not fall through to topic planning or research.
 
@@ -176,7 +178,7 @@ Resolve every applicable flag before running the engine. Use the pre-engine isol
 | `--no-x-handle="{reason}"` | Section A | X is active, the topic is entity-shaped, and no first-party X account was found |
 | `--x-related={h1,h2,...}` | Section A | X is in `ACTIVE_SOURCES_LIST` and the topic has associated entities (founders, commentators, spouse, collaborators, media handles) |
 | `--ticker="{SYMBOL}:{Company}"` | Section B | Topic is a listed company, a person who leads one, or a product or subsidiary of one |
-| `--company="{Name}:{site}"` | Section B | A person's company or a product's maker, listed or not |
+| `--company="{Name}:{site}"` | Section B | A person's company or a product's maker, listed or not. |
 | `--jobs-board={URL}` | Section B | A search showed its job board |
 | `--employer="{Name}[:{domain}]"` | User's words | The user named a working person's employer, current or recent. Never for a famous figure. Starts a person run: drops name-only evidence; reads the employer bio and LinkedIn. For a company the person leads, use `--company` |
 | `--linkedin={URL}` | User's words | The user supplied the person's LinkedIn URL; trusted as their identity |
@@ -185,7 +187,7 @@ Resolve every applicable flag before running the engine. Use the pre-engine isol
 | `--github-user={user}` | Step 0.5b | Topic is a person who ships code (developer, engineer, CEO-who-codes, researcher) |
 | `--github-repo={owner/repo}` | Step 0.5c | Topic is a product / project / open-source tool |
 | `--trustpilot-domain={domain}` | Step 0.5d | Topic is a company / brand / service and `--diagnose` reports `trustpilot_can_run` (the flag also activates the opt-in Trustpilot source) |
-| `--amazon-query={keyword}` | Step 0.5e | Recent buyer sentiment would materially inform the report AND `--diagnose` reports a non-null `amazon_backend`. Keyword is brand-plus-category (`Weber grill`), and for a person topic it is their company's product line (`June Oven`), not their name. Also add `amazon` to `--search` |
+| `--amazon-query={keyword}` | Step 0.5e | Recent buyer sentiment would materially inform the report AND `--diagnose` reports a non-null `amazon_backend`. Keyword is brand-plus-category (`Weber grill`). On a person topic, only for a product they make or sell (their company's line, own brand, or book), keyed to that product. Also add `amazon` to `--search` |
 | `--meta-ads-page={page_id}` | Step 0.5f | Name-based advertiser resolution picked the wrong company, or the brand advertises only under product-line page names. Accepts a numeric Ad Library page id or an Ad Library URL with `view_all_page_id`; a facebook.com vanity URL is not a page id. Also add `meta_ads` to `--search` |
 | `--subreddits={sub1,sub2,...}` | Step 0.55 | Always — almost every topic has active Reddit communities |
 | `--tiktok-hashtags={h1,h2,...}` | Step 0.55 | Always — inferred from topic |
@@ -196,9 +198,9 @@ Resolve every applicable flag before running the engine. Use the pre-engine isol
 | `--web-backend parallel-mcp` | Explicit user request only | Use only when the user asks to use Parallel Search MCP. This opts the run into sending its search objective and queries to `https://search.parallel.ai/mcp`; never select it automatically. Anonymous use sends no authorization header; an existing `PARALLEL_API_KEY` is sent as Bearer auth. |
 | `--auto-resolve` | Fallback | WebSearch is available but Step 0.55 could not resolve everything cleanly — use as belt-and-suspenders |
 
-**Checkpoint before running the engine:** your Bash command must include every flag from the checklist that applies to this topic. For a person who ships code (Peter Steinberger), that is MINIMUM `--x-handle` AND `--github-user` AND `--subreddits`, usually `--x-related` too. Only `--x-handle` on a person topic is a Step 0.5 regression.
+**Checkpoint before running the engine:** include every checklist flag that applies. For a person who ships code, that is MINIMUM `--subreddits` plus, above `--quick`, `--x-handle` AND `--github-user`, usually `--x-related` too; `--x-handle` alone there is a Step 0.5 regression. `--quick` skips both lookups: pass only handles the user gave.
 
-**Working person:** pass `--employer` (current, full name), `--linkedin`, `--email` only as the user gave them, never asked for. Name alone: `--person`; say an employer would sharpen it. A searched LinkedIn URL goes in `--linkedin-candidate`. Never import handles or employers from a hedged or uncertain profile. A former employer goes in the plan: full-name anchor (`Weber Grills`, not `Weber`), a `former_company` subquery, labeled former; no Amazon for its products. Background keeps a page only when the full name and a verified anchor share a passage.
+**Working person:** pass `--employer` (current, full name), `--linkedin`, `--email` only as the user gave them, never asked for. Name alone: `--person`; search `<name> linkedin`. A found profile URL goes in `--linkedin-candidate`. Never import handles or employers from an uncertain profile. A former employer goes in the plan: full-name anchor (`Weber Grills`, not `Weber`), a `former_company` subquery, labeled former; no Amazon for its products. Background keeps a page only when the full name and a verified anchor share a passage.
 
 ---
 
@@ -254,17 +256,17 @@ Store: `RESOLVED_HANDLE = {handle or empty}`, `RESOLVED_RELATED = {comma-separat
 
 When the topic is a company, a person who leads one, or a product or subsidiary of a listed company, find the company's ticker in the pre-engine isolated web search dispatch and pass `--ticker="SYMBOL:Company"` (Waymo: `--ticker="GOOGL:Alphabet"`), folding the question into a planned search. Pass it only when sources agree the company is listed and trading: not a filed-but-unlisted ticker or one unconfirmed site. A person leading two gets both (`--ticker="TSLA:Tesla,SPCX:SpaceX"`). When unsure or not listed, pass nothing.
 
-For a person who leads or founded a company, or a product of one, listed or not, pass `--company="Name:site"`, the site being the company's own homepage from the same search (Palmer Luckey: `--company="Anduril:anduril.com"`). When a planned search shows the company's job-board URL on Greenhouse, Ashby, Lever, Workable, SmartRecruiters or Workday, pass `--jobs-board={URL}`; when unsure, pass nothing.
+For a person who leads or founded a company, or a product of one, pass `--company="Name:site"`, the site being its homepage (Palmer Luckey: `--company="Anduril:anduril.com"`). It can confirm a `--linkedin-candidate`, so never take it from that profile. When a search shows its job-board URL on Greenhouse, Ashby, Lever, Workable, SmartRecruiters or Workday, pass `--jobs-board={URL}`; when unsure, pass nothing.
 
 ### Step 0.5b: Resolve GitHub Username (if topic is a person) — MANDATORY FOR PERSON TOPICS
 
-**MANDATORY when the topic is a person (developer, creator, CEO, founder, engineer, researcher) and WebSearch is available.** Resolve GitHub independently of the X handle (a peer of Step 0.5). Without `--github-user={handle}`, GitHub search is a keyword match across all of GitHub (typically 5-10 thin unrelated items) instead of person mode scoped to `user:{handle}` (commits, PRs, releases, top-starred repos).
+**MANDATORY when the topic is a person (developer, creator, CEO, founder, engineer, researcher) and WebSearch is available.** Resolve GitHub independently of the X handle (a peer of Step 0.5). Without `--github-user={handle}`, GitHub search is a keyword match across all of GitHub (typically 5-10 thin unrelated items) instead of person mode scoped to `user:{handle}` (commits, PRs, releases, top-starred repos, READMEs).
 
 ```
 WebSearch("{TOPIC} github profile", allowed_domains: ["github.com"])
 ```
 
-Take the username from a `github.com/{username}` URL whose bio or pinned repos match the person (common names return several profiles), and pass `--github-user={username}` without @. Examples: Peter Steinberger is `steipete`, Matt Van Horn is `mvanhorn`, Garry Tan is `garrytan`. Person mode fetches what they ship: PR velocity, top repos, releases, and READMEs.
+Take the username from a `github.com/{username}` URL whose bio or pinned repos match the person (common names return several profiles), and pass `--github-user={username}` without @. Example: Peter Steinberger is `steipete`.
 
 **Skip this step if:**
 - TOPIC is clearly NOT a person (products, concepts, events)
@@ -274,7 +276,7 @@ Take the username from a `github.com/{username}` URL whose bio or pinned repos m
 
 Store: `RESOLVED_GITHUB_USER = {username or empty}`
 
-**Checkpoint for person topics:** before the Research Execution command you MUST have BOTH `RESOLVED_HANDLE` (from Step 0.5) AND `RESOLVED_GITHUB_USER` (from this step) OR an explicit "no X account" / "no GitHub profile" note. That command must include BOTH `--x-handle={handle}` AND `--github-user={handle}` when resolved. A person-topic run that shows only one of the two is a Step 0.5b regression.
+**Checkpoint for person topics above `--quick`:** before the Research Execution command you MUST have BOTH `RESOLVED_HANDLE` (Step 0.5) AND `RESOLVED_GITHUB_USER` (this step) OR an explicit "no X account" / "no GitHub profile" note. That command must include BOTH `--x-handle={handle}` AND `--github-user={handle}` when resolved. Showing only one is a Step 0.5b regression.
 
 ### Step 0.5c: Resolve GitHub Repos (if topic is a product/project)
 
@@ -319,7 +321,7 @@ Store: `RESOLVED_TRUSTPILOT_DOMAIN = {domain or empty}`
 
 ### Step 0.5e: Decide the Amazon Buyer-Signal Lane (if an Amazon backend is available)
 
-**Availability first.** This lane exists only when `--diagnose` reports a non-null `amazon_backend`: `brightdata` (the Bright Data CLI is on PATH and logged in) or `treg` (`TREG_API_KEY` is set and the store is amazon.com). If null, skip this step entirely: do not mention it or suggest installing it mid-run.
+**Availability first.** This lane exists only when `--diagnose` reports a non-null `amazon_backend` (`brightdata`, or `treg` once its disclosure is accepted). Then fire it for product topics, no `INCLUDE_SOURCES` opt-in needed. If null, skip it silently.
 
 **The one question to ask:** *would recent Amazon buyer sentiment materially inform this report?* Not "is this shopping" — the test is whether buyer evidence is real evidence for this topic.
 
@@ -328,22 +330,24 @@ Store: `RESOLVED_TRUSTPILOT_DOMAIN = {domain or empty}`
 | "Weber Grills" | Yes — brand topic where review signal is core evidence | `Weber grill` |
 | "best bluetooth speaker under $100" | Yes — buying question, the whole point | `bluetooth speaker` |
 | "Bentgo Box" | Yes — brand line | `Bentgo lunch box` |
-| "Matt Van Horn" (CEO of June) | Yes — **and the keyword is the company's product, not the person** | `June Oven` |
-| "Kanye West" | No — person/culture topic, buyer reviews are noise | — |
+| "Dana Okafor" (`--employer "Okafor Kitchen"`) | Yes: her company's products | `Okafor Kitchen knives` |
+| "Sam Ruiz" (his own book) | Yes | `Sam Ruiz prompt engineering book` |
+| "Dana Okafor" (nothing on Amazon) | No | — |
+| "Kanye West" | No — buyer reviews are noise | — |
 | "the 2026 election" | No — nothing to buy | — |
 
 **Two mechanics that matter:**
 
-1. **The keyword is yours to choose and is often not the topic.** Map person → company → product line using what you know plus what Step 0.55 surfaced. A "Matt Van Horn" run that searches Amazon for his name returns nothing; searching `June Oven` returns his company's product reviews, which is the actual signal.
+1. **The keyword is yours to choose and is often not the topic.** Map a brand or buying question to its product line using what Step 0.55 surfaced. A person topic gets Amazon only for a product they make or sell (company line, own brand, book), never their bare name.
 2. **Phrase it as brand plus category, never bare brand.** A bare brand keyword lands on Amazon's ad-heavy page 1 and can miss the brand's own bestsellers — a live `Bentgo` search returned 57 competitor ads and missed the flagship, while `Bentgo lunch box` surfaced it. Say `Weber grill`, not `Weber`.
 
 **`--search` is replace-not-add.** Passing `--search` narrows the run to exactly the sources listed, so include the full intended set: `--search reddit,x,youtube,amazon` — never a bare `--search amazon`, which would silently drop every other source.
 
-**Cost and latency, so you can set expectations:** one credit for the product search plus one per review pull, 4 per typical run against a 5,000/month free tier. Review sampling adds roughly 30 seconds to 2 minutes at default depth. Quick depth pulls no reviews at all.
+**Cost and latency:** one paid call for the product search plus one per review pull, about 4 per run. Review sampling adds 30 seconds to 2 minutes at default depth; quick depth pulls none.
 
 Store: `AMAZON_QUERY = {product keyword or empty}` — pass as `--amazon-query="{AMAZON_QUERY}"` and add `amazon` to `--search`.
 
-**Skip this step if:** the CLI is unavailable, the topic has no consumer-product dimension, or the user set `EXCLUDE_SOURCES=amazon`.
+**Skip this step if:** no backend is available, the topic is a person with no product on Amazon, the topic has no consumer-product dimension, or the user set `EXCLUDE_SOURCES=amazon`.
 
 ---
 
@@ -543,8 +547,8 @@ Only show lines for platforms where something was resolved. The Reddit line's tr
 
 **Rules for your plan:**
 - Emit 1 to 4 subqueries (more for multi-faceted topics, fewer for simple ones)
-- **Primary: include every applicable source from `ACTIVE_SOURCES_LIST`.** Preserve X whenever it is active. Keep active Reddit and YouTube. Never add unavailable sources. Leave out only `grounding`, `corpus`, `perplexity` (engine-attached), `amazon` / `meta_ads` (`--search`, Steps 0.5e / 0.5f), and explicit omissions. For a company or the person who leads it, name `jobs` (unlisted) plus top-level `jobs_queries`: 2-4 product or team terms, not the company name.
-- Above quick depth, an unnamed optional lane is added to the primary subquery unless it cannot run (Trustpilot when `trustpilot_can_run` is false); exclusions win. To avoid backfilling a lane (digg, arxiv, techmeme, news_rss, bluesky, truthsocial, stocktwits, linkedin, dripstack, devto, v2ex, juejin, telegram, trustpilot, podcasts), omit it from all subqueries and list it in top-level `"omit_sources": ["arxiv"]`. Never omit a user-requested source.
+- **Primary: include every applicable source from `ACTIVE_SOURCES_LIST`.** Preserve X whenever it is active. Keep active Reddit and YouTube. Never add unavailable sources. Leave out only `grounding`, `corpus`, `perplexity` (engine-attached), `amazon` / `meta_ads` (`--search`, Steps 0.5e / 0.5f), and explicit omissions. Name `linkedin` only for professional topics (company, working person, industry, tech); if on only via treg, unnamed means off. For a company or the person who leads it, name `jobs` (unlisted) plus top-level `jobs_queries`: 2-4 product or team terms, not the company name.
+- Above quick depth an unplanned source is added to the primary subquery if runnable (skip Trustpilot when `trustpilot_can_run` is false). Explicit exclusions win. To skip digg, arxiv, techmeme, news_rss, bluesky, truthsocial, stocktwits, linkedin, dripstack, trendshift, devto, v2ex, juejin, bilibili, douyin, weibo, zhihu, fxmacrodata, telegram, trustpilot or podcasts, omit it throughout and set top-level `"omit_sources": ["arxiv"]`. Honor user requests.
 - `search_query` should be concise and keyword-heavy - match how content is TITLED on platforms
 - `ranking_query` should read like a natural language question
 - **X disambiguation:** express your disambiguation intent in `ranking_query` (e.g., "What are people saying about Rome the city in Italy, not AS Roma or Rome Odunze?") — do not phrase-quote `search_query` for X or invent X operators; the engine handles X query compilation internally.
@@ -554,6 +558,7 @@ Only show lines for platforms where something was resolved. The Reddit line's tr
 - **For comparison queries**, each main-entity subquery should include TOPIC_A's product category: "tella screen recorder review" not just "tella review".
 - NEVER include temporal phrases in search_query: no "last 30 days", "recent", month names, year numbers
 - NEVER include meta-research phrases: no "news", "updates", "public appearances"
+- Keep `search_query` and `ranking_query` neutral. Include an answer, price, number, sentiment, verdict, or winner only if the user specified it.
 - Preserve exact proper nouns and entity strings from the topic
 - For comparison ("X vs Y"): create the host query plan for TOPIC_A only, following `comparison.md`; peer sub-runs plan independently. Keep peer targeting in `--competitors-plan` and head-to-head WebSearch supplements in the comparison flow.
 - For product queries: route to YouTube (reviews), Reddit (discussions), TikTok (demos)
@@ -561,7 +566,7 @@ Only show lines for platforms where something was resolved. The Reddit line's tr
 - For how_to: prioritize YouTube (tutorials) and Reddit (guides)
 - Primary subquery weight = 1.0, secondary = 0.6-0.8, peripheral = 0.3-0.5
 
-**Available sources (include every active one in the primary subquery):** use the engine's `ACTIVE_SOURCES_LIST`. The normal candidates are reddit, x, youtube, podcasts, tiktok, instagram, hackernews, and polymarket; X remains part of the normal set when active and is simply omitted when unavailable. Optional: bluesky, truthsocial, threads, pinterest, grounding (web search - only if user has Brave/Exa/Serper key), digg (Digg clusters - only if `digg-pp-cli` is on PATH), v2ex (Chinese developer community - only when the user enabled it with `INCLUDE_SOURCES=v2ex`; when the user asks for V2EX or Chinese developer discussion, add `v2ex` to the full `--search` list), juejin (Chinese developer articles - only when the user enabled it with `INCLUDE_SOURCES=juejin`; when the user asks for Juejin/掘金 or Chinese developer articles, add `juejin` to the full `--search` list). `amazon` and `meta_ads` go in `--search`, not the plan (Step 0.5e / 0.5f)
+**Available sources (include every active one in the primary subquery):** use `ACTIVE_SOURCES_LIST`, normally reddit, x, youtube, podcasts, tiktok, instagram, hackernews and polymarket. Omit inactive sources. Optional sources include bluesky, truthsocial, threads and pinterest. Grounding requires a Brave/Exa/Serper key, Digg requires `digg-pp-cli` on PATH. For explicit FXMacroData requests add `fxmacrodata` to `--search` (keyless USD, otherwise `FXMACRODATA_API_KEY`). Add `v2ex` for Chinese developer discussion and `juejin` (掘金) for articles. On explicit request include `bilibili` (哔哩哔哩), `douyin` (抖音), `weibo` (微博), or `zhihu` (知乎) in the full `--search` list. `amazon` and `meta_ads` go in `--search`, not the plan (Step 0.5e / 0.5f)
 
 **Intent → freshness_mode mapping:**
 - breaking_news, prediction → `strict_recent`
@@ -600,7 +605,7 @@ Run in the foreground with a `300000` ms timeout for ordinary research. For `--d
 
 **For local engine research on hosts with web search, pass your QUERY_PLAN_JSON via the --plan flag.** This tells the Python script to use your plan instead of its internal planner. For local research without host web search, omit `--plan` and use `--auto-resolve`.
 
-**For local engine research, include `--x-handle={RESOLVED_HANDLE}` in the command. For comparison mode, use the single parallel comparison invocation in `comparison.md`, with outer targeting for the main entity and per-peer targeting in `--competitors-plan`. Also include the resolved Step 0.55 flags listed below.**
+**For local engine research, include `--x-handle={RESOLVED_HANDLE}` when Step 0.5 ran or the user gave a handle. For comparison mode, use the single parallel comparison invocation in `comparison.md`, with outer targeting for the main entity and per-peer targeting in `--competitors-plan`. Also include the resolved Step 0.55 flags listed below.**
 
 Put only the parsed topic in `{TOPIC}` and pass engine flags separately. Choose a quoted heredoc delimiter absent from the topic's lines. Never evaluate raw slash input or use shell `$ARGUMENTS`.
 
@@ -721,6 +726,7 @@ Choose search queries based on QUERY_TYPE:
 
 For ALL query types:
 - **USE THE USER'S EXACT TERMINOLOGY** - don't substitute or add tech names based on your knowledge
+- Keep supplement queries neutral. Omit guessed answers, prices, numbers, sentiments, verdicts, and winners unless the user specified them.
 - EXCLUDE reddit.com, x.com, twitter.com (covered by script)
 - INCLUDE: blogs, tutorials, docs, news, GitHub repos
 

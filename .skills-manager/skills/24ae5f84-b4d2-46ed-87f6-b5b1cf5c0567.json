@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "skill_id": "24ae5f84-b4d2-46ed-87f6-b5b1cf5c0567",
+  "path": "animation-director",
+  "path_key": "animation-director",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
+    "subpath": "skills/animation-director",
+    "branch": "main",
+    "revision": "8ff95797734c33df9b60b3351e9bf9bcc9e00dff"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "skill_id": "2fe4ae9c-611e-4e86-9045-61cca10655b1",
+  "path": "kling-anime",
+  "path_key": "kling-anime",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
+    "subpath": "skills/kling-anime",
+    "branch": "main",
+    "revision": "8ff95797734c33df9b60b3351e9bf9bcc9e00dff"
+  }
+}

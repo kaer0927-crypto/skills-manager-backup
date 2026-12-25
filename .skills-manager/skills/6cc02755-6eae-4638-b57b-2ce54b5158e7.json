@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "skill_id": "6cc02755-6eae-4638-b57b-2ce54b5158e7",
+  "path": "cinematic-realism",
+  "path_key": "cinematic-realism",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
+    "subpath": "skills/cinematic-realism",
+    "branch": "main",
+    "revision": "8ff95797734c33df9b60b3351e9bf9bcc9e00dff"
+  }
+}

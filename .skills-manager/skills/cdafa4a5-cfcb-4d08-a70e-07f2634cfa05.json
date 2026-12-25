@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "skill_id": "cdafa4a5-cfcb-4d08-a70e-07f2634cfa05",
+  "path": "film-review",
+  "path_key": "film-review",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
+    "subpath": "skills/film-review",
+    "branch": "main",
+    "revision": "8ff95797734c33df9b60b3351e9bf9bcc9e00dff"
+  }
+}

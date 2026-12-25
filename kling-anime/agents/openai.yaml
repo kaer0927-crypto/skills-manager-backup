@@ -1,0 +1,4 @@
+interface:
+  display_name: "可灵动画导演"
+  short_description: "开发原创二维手绘动画，编写首帧与完整视频 Prompt"
+  default_prompt: "用 $kling-anime 把这句创意做成可灵 4.5 Preview 手绘短片，给我首帧和完整视频 Prompt。"

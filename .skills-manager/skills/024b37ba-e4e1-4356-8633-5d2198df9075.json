@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "skill_id": "024b37ba-e4e1-4356-8633-5d2198df9075",
+  "path": "ai-film-director",
+  "path_key": "ai-film-director",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "git",
+    "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
+    "subpath": "skills/ai-film-director",
+    "branch": "main",
+    "revision": "8ff95797734c33df9b60b3351e9bf9bcc9e00dff"
+  }
+}
