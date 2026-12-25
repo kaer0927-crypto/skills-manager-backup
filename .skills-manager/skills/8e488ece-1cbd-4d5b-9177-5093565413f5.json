@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/kangarooking/cangjie-skill",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "a28de55ba881b9928956a55048f743f7a9e3b23e"
   }
 }

@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/mizzlelover/gongwen-gbt9704-skill",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "6a5e47a9077d30aa62d6a1cd511bcac6887a7b75"
   }
 }

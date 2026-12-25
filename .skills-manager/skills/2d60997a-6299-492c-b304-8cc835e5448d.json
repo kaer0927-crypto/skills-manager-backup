@@ -11,6 +11,7 @@
     "type": "skillssh",
     "ref": "hugohe3/ppt-master/ppt-master",
     "subpath": "skills/ppt-master",
-    "branch": null
+    "branch": null,
+    "revision": "ecda09f0d3d242f974a40477a95eac487d19a222"
   }
 }

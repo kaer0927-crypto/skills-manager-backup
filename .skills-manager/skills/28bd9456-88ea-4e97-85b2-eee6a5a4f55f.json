@@ -11,6 +11,7 @@
     "type": "skillssh",
     "ref": "heygen-com/hyperframes/hyperframes",
     "subpath": "skills/hyperframes",
-    "branch": null
+    "branch": null,
+    "revision": "6a22b8c102b96c408c0cf8e1ff4e7ef14b3ed5b0"
   }
 }

@@ -11,6 +11,7 @@
     "type": "skillssh",
     "ref": "aaaaqwq/agi-super-team/skill-creator",
     "subpath": "skills/skill-creator",
-    "branch": null
+    "branch": null,
+    "revision": "b6581247ac75cadad35dd7d12b335d5ce1193278"
   }
 }

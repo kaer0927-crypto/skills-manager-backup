@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/wzyn20051216/solidworks-automation-skill",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "da7e254d531fb3b259eb43ccbcbf2b13ba4e6eee"
   }
 }

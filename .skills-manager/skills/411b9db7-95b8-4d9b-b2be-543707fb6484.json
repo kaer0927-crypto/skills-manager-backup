@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/vibepm666/style-extractor",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "efb76fd0c8a4e463fe2161b843a9bc4820ed3e9e"
   }
 }

@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/vibepm666/drawio-generator",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "78fe12372c20736cda637291b4737323d2793682"
   }
 }

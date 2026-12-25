@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/jangviktor-web/nihaixia",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "136ee0a0cb8f936769500cd9488cb0b911f3c1e2"
   }
 }

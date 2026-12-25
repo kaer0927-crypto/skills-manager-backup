@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/figma/mcp-server-guide/tree/main/skills/figma-design-to-code",
     "subpath": "skills/figma-design-to-code",
-    "branch": "main"
+    "branch": "main",
+    "revision": "e72fb1f3551281c6e044c1fc6fcdb7e70317ff1e"
   }
 }

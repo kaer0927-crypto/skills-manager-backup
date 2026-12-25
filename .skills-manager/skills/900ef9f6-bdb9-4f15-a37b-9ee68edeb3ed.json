@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/KKKKhazix/human-writing",
     "subpath": "human-writing",
-    "branch": null
+    "branch": null,
+    "revision": "288297b6c2d9b6df23e0ceb64888443f15cfbcc3"
   }
 }

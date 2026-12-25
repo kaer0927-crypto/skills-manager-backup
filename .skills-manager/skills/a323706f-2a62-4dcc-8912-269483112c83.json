@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/KKKKhazix/khazix-skills",
     "subpath": "storage-analyzer",
-    "branch": null
+    "branch": null,
+    "revision": "d7d6b2b20e6372e9be012d57897b7113d49b4f96"
   }
 }

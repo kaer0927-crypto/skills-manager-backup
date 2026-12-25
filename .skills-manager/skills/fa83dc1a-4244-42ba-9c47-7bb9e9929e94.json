@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/QingYunA/answer-me-with-html",
     "subpath": "skills/answer-me-with-html",
-    "branch": null
+    "branch": null,
+    "revision": "954545c7b6b8fefb18890be5bc8dfe65ce8882e6"
   }
 }

@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/LearnPrompt/laoyeye",
     "subpath": "skills/asking/matt-grilling",
-    "branch": null
+    "branch": null,
+    "revision": "87668b431b2da9aae66dbb9fd15bc33506073829"
   }
 }

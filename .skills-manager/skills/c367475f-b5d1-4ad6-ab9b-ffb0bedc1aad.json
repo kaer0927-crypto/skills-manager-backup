@@ -11,6 +11,7 @@
     "type": "git",
     "ref": "https://github.com/dualface/ste-zh",
     "subpath": null,
-    "branch": null
+    "branch": null,
+    "revision": "14cde9fb0fee053eaf2c6b4e1742a332b0ceff12"
   }
 }
