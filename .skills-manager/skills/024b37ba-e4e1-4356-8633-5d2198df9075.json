@@ -4,7 +4,9 @@
   "path": "ai-film-director",
   "path_key": "ai-film-director",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "综合导演"
+  ],
   "source": {
     "type": "git",
     "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",

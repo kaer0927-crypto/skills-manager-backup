@@ -4,7 +4,9 @@
   "path": "film-review",
   "path_key": "film-review",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "成片审查"
+  ],
   "source": {
     "type": "git",
     "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",

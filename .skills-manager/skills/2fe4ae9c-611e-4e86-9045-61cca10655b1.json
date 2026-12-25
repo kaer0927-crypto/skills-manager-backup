@@ -4,7 +4,9 @@
   "path": "kling-anime",
   "path_key": "kling-anime",
   "enabled": true,
-  "tags": [],
+  "tags": [
+    "可灵手绘动画导演"
+  ],
   "source": {
     "type": "git",
     "ref": "https://github.com/LearnPrompt/carl-design/tree/main/skills",
