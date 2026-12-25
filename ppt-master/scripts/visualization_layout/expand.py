@@ -17,22 +17,22 @@ Dependencies:
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from hyperlink_contract import anchor_wrapped_group, parse_hyperlink_target, svg_hyperlink_href
 from pptx_to_svg.preset_shorthand import _check_reuse, _local_use_targets, resolve_expand_targets
 from svg_to_pptx.canvas_contract import parse_project_viewbox
 from svg_to_pptx.drawingml.styles import get_element_opacity
 from svg_to_pptx.native_objects import stamp_native_fallback_baseline
 from svg_write_guard import guarded_svg_batch
-from svg_xml import is_svg_element, svg_element_spans
+from svg_xml import is_svg_element, parse_expansion_svg, svg_element_spans
 
 from . import build_group, verify
+from .spec import native_enabled
 
 STUB = "data-pptx-visual-spec"
-_XML_ENCODING_RE = re.compile(r"""<\?xml\s+[^?]*?encoding\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
 def _fields(pairs):
@@ -66,11 +66,14 @@ def _read_stub(elem, root, parents, targets):
         raise ValueError(f"{key}: place visual stubs outside <symbol> and local <use> targets") from exc
     data = load_spec(elem[0].text or "")
     parent = parents.get(elem)
+    if parent is not None and anchor_wrapped_group(parent) is elem:
+        parse_hyperlink_target(svg_hyperlink_href(parent))
+        parent = parents.get(parent)
     while parent is not None:
         if (parent is not root and not is_svg_element(parent, "g", root=root)
                 or any(attr in parent.attrib for attr in ("transform", "data-pptx-replace-with", STUB))):
             raise ValueError(f"{key}: place absolute visual frames in untransformed slide groups")
-        if data.get("native", True) and get_element_opacity(parent) is not None:
+        if native_enabled(data) and get_element_opacity(parent) is not None:
             raise ValueError(f"{key}: remove ancestor opacity or set native to false")
         parent = parents.get(parent)
     if data.setdefault("key", key) != key:
@@ -79,17 +82,7 @@ def _read_stub(elem, root, parents, targets):
 
 
 def _prepare(source):
-    # Splice UTF-8 fragments into the original bytes without rewriting the declaration.
-    try:
-        text = source.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Save the SVG as UTF-8 before expanding") from exc
-    declared = _XML_ENCODING_RE.match(text)
-    if "\x00" in text or (declared and declared.group(1).lower() != "utf-8"):
-        raise ValueError("Save the SVG and its XML declaration as UTF-8 before expanding")
-    root = ET.fromstring(source)
-    if not is_svg_element(root, "svg"):
-        raise ValueError("Expected an SVG document")
+    root = parse_expansion_svg(source)
     stubs = [e for e in root.iter() if STUB in e.attrib]
     if not stubs:
         return source, 0
@@ -102,7 +95,8 @@ def _prepare(source):
         data = _read_stub(elem, root, parents, targets)
         group = build_group(data, canvas=canvas)
         parent = parents[elem]
-        if (parent is root and not root.get("style")
+        top_level = parent is root or (parents.get(parent) is root and anchor_wrapped_group(parent) is elem)
+        if (top_level and not root.get("style")
                 and root.get("font-family") == group.get("font-family")):
             group.attrib.pop("font-family")
         if span.namespace is not None:
@@ -154,5 +148,5 @@ def expand(path: Path) -> dict:
         if count:
             total += count
             plans.append((svg, original, result))
-    guarded_svg_batch(plans)
+    guarded_svg_batch(plans, sync_slide_hashes=True)
     return {"expanded": total, "changed": len(plans), "checked": len(paths)}

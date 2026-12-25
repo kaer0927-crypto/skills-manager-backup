@@ -5,8 +5,10 @@ from __future__ import annotations
 import math
 from xml.etree import ElementTree as ET
 
-from pptx_shapes import validate_ooxml_line_width
+from pptx_effects import SHADOW_ALPHA_ATTR
 from pptx_gradients import preserved_native_gradient_xml
+from pptx_patterns import OOXML_PATTERN_PRESETS
+from pptx_shapes import validate_ooxml_line_width
 
 from .context import AffineMatrix, ConvertContext, IDENTITY_MATRIX
 from .theme_colors import ThemeColorSpec, color_node_xml
@@ -206,6 +208,15 @@ def build_gradient_fill(
     return ''
 
 
+def _reference_fill_xml(definition, ctx, opacity, usage, gradient_size):
+    """Resolve a validated paint server for a shape fill or line."""
+    if definition.tag.replace(f'{{{SVG_NS}}}', '') == 'pattern':
+        return build_pattern_fill(definition, opacity, ctx.theme_color_spec, usage) or '<a:noFill/>'
+    return build_gradient_fill(
+        definition, opacity, ctx.theme_color_spec, usage, gradient_size=gradient_size,
+    )
+
+
 def build_fill_xml(
     elem: ET.Element,
     ctx: ConvertContext,
@@ -224,25 +235,7 @@ def build_fill_xml(
 
     ref_id = resolve_url_id(fill)
     if ref_id and ref_id in ctx.defs:
-        ref_elem = ctx.defs[ref_id]
-        ref_tag = ref_elem.tag.replace(f'{{{SVG_NS}}}', '')
-        if ref_tag == 'pattern':
-            patt_xml = build_pattern_fill(
-                ref_elem,
-                opacity,
-                ctx.theme_color_spec,
-                usage,
-            )
-            if patt_xml:
-                return patt_xml
-            return '<a:noFill/>'
-        return build_gradient_fill(
-            ref_elem,
-            opacity,
-            ctx.theme_color_spec,
-            usage,
-            gradient_size=gradient_size,
-        )
+        return _reference_fill_xml(ctx.defs[ref_id], ctx, opacity, usage, gradient_size)
 
     color, color_alpha = parse_svg_color(fill)
     if color:
@@ -254,6 +247,20 @@ def build_fill_xml(
         )
 
     return '<a:noFill/>'
+
+
+def parse_pattern_preset(pattern: ET.Element) -> str:
+    """Validate a native pattern, retaining compatibility with unmarked tiles."""
+    label = f'<pattern id="{pattern.get("id", "<unnamed>")}">'
+    if pattern.get('patternTransform') is not None:
+        raise ValueError(f'{label} cannot use patternTransform; remove the unsupported tile transform')
+    preset = pattern.get('data-pptx-pattern') or 'ltUpDiag'
+    if preset not in OOXML_PATTERN_PRESETS:
+        raise ValueError(
+            f'{label} uses data-pptx-pattern="{preset}" which is not in OOXML ST_PresetPatternVal. '
+            'Choose a preset such as smGrid, lgGrid, dotGrid, or ltUpDiag.'
+        )
+    return preset
 
 
 def parse_pattern_colors(
@@ -366,7 +373,7 @@ def build_pattern_fill(
     usage: str = "fill",
 ) -> str:
     """Build native pattFill, retaining the unmarked-pattern compatibility fallback."""
-    prst = pattern_elem.get('data-pptx-pattern') or 'ltUpDiag'
+    prst = parse_pattern_preset(pattern_elem)
     fg_hex, bg_hex, fg_opacity, bg_opacity = parse_pattern_colors(pattern_elem, opacity)
     if not fg_hex:
         return ''
@@ -516,17 +523,16 @@ def build_stroke_xml(
             if preset:
                 dash_xml = f'<a:prstDash val="{preset}"/>'
             else:
-                # The project contract normalizes compatible longer arrays to
-                # their first dash/gap pair before DrawingML quantization.
-                d_raw, sp_raw = values[:2]
+                # SVG repeats an odd list before alternating dashes and gaps.
+                if len(values) % 2:
+                    values = values * 2
                 sw = max(source_width, 0.001)
-                d_pct = max(1, round(d_raw / sw * 100000))
-                sp_pct = max(1, round(sp_raw / sw * 100000))
-                dash_xml = (
-                    '<a:custDash>'
-                    f'<a:ds d="{d_pct}" sp="{sp_pct}"/>'
-                    '</a:custDash>'
+                units = [max(1, round(value / sw * 100000)) for value in values]
+                stops = ''.join(
+                    f'<a:ds d="{dash}" sp="{gap}"/>'
+                    for dash, gap in zip(units[::2], units[1::2])
                 )
+                dash_xml = f'<a:custDash>{stops}</a:custDash>'
 
     # Line cap
     cap_map = {'round': 'rnd', 'square': 'sq', 'butt': 'flat'}
@@ -559,17 +565,10 @@ def build_stroke_xml(
     tail_end = _emit_line_end(elem, ctx, 'tail', width_emu)
     line_ends = head_end + tail_end
 
-    # Gradient stroke
-    grad_id = resolve_url_id(stroke)
-    if grad_id and grad_id in ctx.defs:
-        grad_fill = build_gradient_fill(
-            ctx.defs[grad_id],
-            opacity,
-            ctx.theme_color_spec,
-            "stroke",
-            gradient_size=gradient_size,
-        )
-        return f'<a:ln w="{width_emu}"{cap_attr}>{grad_fill}{dash_xml}{join_xml}{line_ends}</a:ln>'
+    ref_id = resolve_url_id(stroke)
+    if ref_id and ref_id in ctx.defs:
+        paint = _reference_fill_xml(ctx.defs[ref_id], ctx, opacity, "stroke", gradient_size)
+        return f'<a:ln w="{width_emu}"{cap_attr}>{paint}{dash_xml}{join_xml}{line_ends}</a:ln>'
 
     # Solid color stroke
     color, color_alpha = parse_svg_color(stroke)
@@ -658,13 +657,11 @@ def build_shadow_xml(
     blur_rad = coordinates['blurRad']
     dist = coordinates['dist']
     dir_angle = _shadow_dir_angle(dx, dy)
-    # PowerPoint renders outerShdw alpha slightly heavier than SVG's filter
-    # composite (different blending path). Scale by 0.75 to match the SVG
-    # preview after blur has been corrected to 2.0× σ.
+    # Only authored SVG shadows need visual compensation. Imported shadows
+    # expose their native alpha directly through the editable flood-opacity.
+    compensation = 1.0 if filter_elem.get(SHADOW_ALPHA_ATTR) == 'native' else 0.75
     opacity_multiplier = 1.0 if opacity is None else opacity
-    alpha_val = quantize_ooxml_alpha(
-        p['opacity'] * opacity_multiplier * 0.75
-    )
+    alpha_val = quantize_ooxml_alpha(p['opacity'] * opacity_multiplier * compensation)
     algn = _infer_shadow_alignment(dx, dy)
 
     return f'''<a:effectLst>

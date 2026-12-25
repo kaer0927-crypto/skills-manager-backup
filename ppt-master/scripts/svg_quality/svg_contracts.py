@@ -22,6 +22,7 @@ from collections import Counter, defaultdict
 from typing import Dict, List
 from xml.etree import ElementTree as ET
 
+from .diagnostics import record
 from .xml_support import (
     XLINK_NS,
     element_label as _element_label,
@@ -644,7 +645,14 @@ def check_marker_contract(
             'will still validate line-end markers.'
         )
         return
-    result['errors'].extend(_project_marker_errors(root))
+    for error in _project_marker_errors(root):
+        record(
+            result, 'error', error, rule='line_end_marker',
+            fix_hint=(
+                'Set marker-start or marker-end to url(#id) on <line> or <path>. Define '
+                '<defs><marker id="…" orient="auto-start-reverse"> with one tip matching stroke.'
+            ),
+        )
 
 
 def check_clip_path_contract(
@@ -825,25 +833,15 @@ def check_stroke_style_values(
                 if raw != 'none':
                     normalized = 'none'
                     reason = 'remove surrounding whitespace'
-            else:
-                preset, values = parsed
-                longer_custom = preset is None and len(values) > 2
-                if noncanonical or longer_custom or raw != raw.strip():
-                    kept_values = values[:2] if longer_custom else values
-                    normalized = ' '.join(
-                        _format_project_geometry_length(value)
-                        for value in kept_values
-                    )
-                    reasons = []
-                    if noncanonical:
-                        reasons.append('use ordinary decimal numbers')
-                    if longer_custom:
-                        reasons.append(
-                            'make the first-pair export normalization explicit'
-                        )
-                    if raw != raw.strip():
-                        reasons.append('remove surrounding whitespace')
-                    reason = '; '.join(reasons)
+            elif noncanonical or raw != raw.strip():
+                _preset, values = parsed
+                normalized = ' '.join(_format_project_geometry_length(value) for value in values)
+                reasons = []
+                if noncanonical:
+                    reasons.append('use ordinary decimal numbers')
+                if raw != raw.strip():
+                    reasons.append('remove surrounding whitespace')
+                reason = '; '.join(reasons)
         elif attribute == 'stroke-dashoffset':
             try:
                 value = _parse_project_geometry_length(raw, attribute)

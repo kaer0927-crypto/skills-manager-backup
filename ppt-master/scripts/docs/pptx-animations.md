@@ -59,8 +59,8 @@ The same effective input produces the same `random` choices. When enabled,
 `--conversion-trace` records each resolved row and effect, so a generated deck
 can be audited without replaying the resolver.
 
-`animation_config.py scaffold` is neutral: object defaults are `none`, and
-empty `{}` group placeholders inherit no motion until populated.
+`animation_config.py scaffold` defaults to neutral `{}` rows and object effect `none`.
+For staggered entries see [`--auto-plan`](./svg-pipeline.md#animation-candidates).
 
 Bundled sound discovery/materialization is a workflow concern, not part of the
 animation core. After the SVG and object-motion solution are complete,
@@ -198,8 +198,9 @@ the requested duration is 0.4 s. An explicit `repeat_duration` sets the
 total playback span.
 
 Scalable presets proportionally scale finite behavior durations and delays.
-Instantaneous emphasis with an `indefinite` behavior has no finite preset
-span and keeps the requested duration for scheduling.
+For emphasis presets with only `indefinite` behaviors, the parent `p:cTn`
+stores the requested duration for scheduling and read-back. Child behaviors
+retain their native timing.
 
 ---
 
